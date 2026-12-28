@@ -186,8 +186,8 @@ class PowerButton extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: 48,
+                  height: 48,
                   decoration: _glossy(color, circle: true).copyWith(
                     boxShadow: [
                       BoxShadow(
@@ -197,7 +197,7 @@ class PowerButton extends StatelessWidget {
                         const BoxShadow(color: Colors.white, blurRadius: 14),
                     ],
                   ),
-                  child: Icon(icon, color: Colors.white, size: 28),
+                  child: Icon(icon, color: Colors.white, size: 25),
                 ),
                 Positioned(
                   right: -4,
@@ -248,7 +248,7 @@ class PowerBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: .28),
           borderRadius: BorderRadius.circular(26),

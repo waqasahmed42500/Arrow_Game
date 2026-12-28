@@ -271,23 +271,36 @@ class _GameplayScreenState extends State<GameplayScreen>
                     ),
                   ),
                 ),
+                // Tips float over the board, so it keeps the whole space.
+                if (_alert &&
+                    game.status == GameStatus.playing &&
+                    game.ring.isNotEmpty &&
+                    !game.parked.contains(null))
+                  Positioned(
+                    key: const ValueKey('alert'),
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(width: 360, child: _lotAlert(game)),
+                    ),
+                  )
+                else
+                  Positioned(
+                    key: ValueKey('tip $_number ${_message(game)}'),
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: _FadingTip(
+                      text: _message(game),
+                      stay: _bombMode || game.deadEnd,
+                    ),
+                  ),
                 if (game.status == GameStatus.stuck)
                   Positioned.fill(child: _stuckOverlay(game)),
               ],
             ),
-          ),
-          // Fixed height, so the board never moves or gets covered.
-          SizedBox(
-            height: 72,
-            child: _alert &&
-                    game.status == GameStatus.playing &&
-                    game.ring.isNotEmpty &&
-                    !game.parked.contains(null)
-                ? FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: SizedBox(width: 360, child: _lotAlert(game)),
-                  )
-                : Center(child: HintLine(text: _message(game))),
           ),
           PowerBar(
             buttons: [
@@ -626,4 +639,45 @@ class _GameplayScreenState extends State<GameplayScreen>
       ),
     );
   }
+}
+
+/// A tip that fades away after a few seconds and never blocks taps.
+class _FadingTip extends StatefulWidget {
+  const _FadingTip({required this.text, required this.stay});
+
+  final String text;
+
+  /// Keeps the tip on screen, for example while the bomb is armed.
+  final bool stay;
+
+  @override
+  State<_FadingTip> createState() => _FadingTipState();
+}
+
+class _FadingTipState extends State<_FadingTip> {
+  bool _visible = true;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _visible = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: AnimatedOpacity(
+          opacity: _visible || widget.stay ? 1 : 0,
+          duration: const Duration(milliseconds: 400),
+          child: Center(child: HintLine(text: widget.text)),
+        ),
+      );
 }

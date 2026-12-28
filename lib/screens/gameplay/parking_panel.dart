@@ -86,7 +86,7 @@ class _ParkingPanelState extends State<ParkingPanel>
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
       final height =
-          min(box.maxWidth * .7, MediaQuery.sizeOf(context).height * .3);
+          min(box.maxWidth * .45, MediaQuery.sizeOf(context).height * .22);
       return SizedBox(
         height: height,
         width: double.infinity,

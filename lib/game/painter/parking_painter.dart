@@ -69,20 +69,20 @@ class ParkingPainter extends CustomPainter {
             LotStep.shiftMs * 1.0)
         : 0.0;
 
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(w * .06)),
-      Paint()..color = const Color(0x33FFFFFF),
-    );
+    final panel =
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(w * .06));
+    canvas.drawRRect(panel, Paint()..color = const Color(0x33FFFFFF));
 
-    // Layout.
-    final laneH = h * .26;
+    // Layout. Only the lower half of the ring is on screen: the loop is as
+    // big as before, but its upper half sits above the panel and is clipped.
+    final trackW = h / 3.25;
+    final laneH = trackW;
     final laneTop = h - laneH;
-    final ringBottom = laneTop - h * .07;
-    final ringTop = h * .03;
-    final trackW = (ringBottom - ringTop) * .30;
-    final cl = Rect.fromLTRB(w * .08 + trackW / 2, ringTop + trackW / 2,
-        w * .92 - trackW / 2, ringBottom - trackW / 2);
-    final r = cl.height / 2;
+    final ringBottom = trackW * 2;
+    final r = trackW * 1.25;
+    final centreY = trackW * .25;
+    final cl = Rect.fromLTRB(w * .08 + trackW / 2, centreY - r,
+        w * .92 - trackW / 2, centreY + r);
     final path = Path()
       ..moveTo(cl.center.dx, cl.bottom)
       ..lineTo(cl.right - r, cl.bottom)
@@ -98,6 +98,8 @@ class ParkingPainter extends CustomPainter {
           -pi,
           false)
       ..close();
+    canvas.save();
+    canvas.clipRRect(panel);
     final metric = path.computeMetrics().first;
     final length = metric.length;
     final slotLen = length / visible;
@@ -189,7 +191,7 @@ class ParkingPainter extends CustomPainter {
               .toDouble();
           if (tt >= 1) continue;
           final end = slotCentre(busSlot);
-          final control = Offset.lerp(at, end, .5)! + Offset(0, -h * .1);
+          final control = Offset.lerp(at, end, .5)! + Offset(0, -trackW * .4);
           final e = Curves.easeIn.transform(tt);
           at = at * ((1 - e) * (1 - e)) +
               control * (2 * (1 - e) * e) +
@@ -202,24 +204,24 @@ class ParkingPainter extends CustomPainter {
 
     // Counter in the middle and a pointer in the colour of the front group.
     final left = ring.length - consumed - (flyP >= 1 ? 1 : 0);
-    _text(canvas, '$left', cl.center.translate(0, -trackW * .15), trackW * .8,
+    _text(canvas, '$left', Offset(w / 2, trackW * .33), trackW * .6,
         const Color(0xFF4F54A3));
-    _text(canvas, 'to go', cl.center.translate(0, trackW * .5), trackW * .3,
+    _text(canvas, 'to go', Offset(w / 2, trackW * .75), trackW * .22,
         const Color(0xFF7A7FC4));
     if (s != null && s.boards && s.event.combo >= 2 && flyP > 0) {
       final fade = (1 - shiftP).clamp(0.0, 1.0).toDouble();
       _text(
         canvas,
         'COMBO x${s.event.combo}',
-        cl.center.translate(0, -trackW * (.9 + .4 * flyP)),
-        trackW * .42,
+        Offset(w * .7, trackW * (.6 - .25 * flyP)),
+        trackW * .26,
         const Color(0xFFFFB300).withValues(alpha: fade),
       );
     }
     if (consumed < ring.length && flyP < 1) {
-      final tip = Offset(cl.center.dx, ringBottom + h * .035);
+      final tip = Offset(cl.center.dx, ringBottom + trackW * .2);
       canvas.drawCircle(
-        tip.translate(0, -h * .02),
+        tip.translate(0, -trackW * .1),
         trackW * .35,
         Paint()
           ..color = BoardPainter.colorOf(ring[consumed].color).withValues(alpha: .55)
@@ -227,13 +229,15 @@ class ParkingPainter extends CustomPainter {
       );
       canvas.drawPath(
         Path()
-          ..moveTo(tip.dx - trackW * .22, tip.dy - h * .035)
-          ..lineTo(tip.dx + trackW * .22, tip.dy - h * .035)
+          ..moveTo(tip.dx - trackW * .22, tip.dy - trackW * .18)
+          ..lineTo(tip.dx + trackW * .22, tip.dy - trackW * .18)
           ..lineTo(tip.dx, tip.dy)
           ..close(),
         Paint()..color = BoardPainter.colorOf(ring[consumed].color),
       );
     }
+
+    canvas.restore();
 
     // Parking lane with a red and white kerb along the top.
     final laneShape = RRect.fromRectAndRadius(lane, Radius.circular(w * .04));
