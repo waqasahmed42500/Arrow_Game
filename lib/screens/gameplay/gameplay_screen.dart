@@ -1,0 +1,620 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../app/theme.dart';
+import '../../game/controllers/game_controller.dart';
+import '../../game/generator/difficulty_director.dart';
+import '../../game/generator/level_generator.dart';
+import '../../game/logic/game_engine.dart';
+import '../../game/models/arrow.dart';
+import '../../game/painter/board_painter.dart';
+import '../../services/ads/ad_service.dart';
+import '../../services/audio/audio_service.dart';
+import '../../services/progress/progress_service.dart';
+import '../../widgets/animations/confetti_burst.dart';
+import '../../widgets/buttons/glossy_button.dart';
+import 'hud_widgets.dart';
+import 'parking_panel.dart';
+import 'premium_card.dart';
+import '../daily/daily_screen.dart';
+
+Level _generate((int, bool, int) request) => const LevelGenerator()
+    .generate(request.$1, eased: request.$2, adjust: request.$3);
+
+class GameplayScreen extends StatefulWidget {
+  const GameplayScreen({super.key, this.startLevel = 1, this.daily = false});
+
+  final int startLevel;
+  final bool daily;
+
+  @override
+  State<GameplayScreen> createState() => _GameplayScreenState();
+}
+
+class _GameplayScreenState extends State<GameplayScreen>
+    with TickerProviderStateMixin {
+  late final _shake = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 300));
+
+  late int _number = widget.daily ? DailyScreen.level : widget.startLevel;
+  GameController? _game;
+  final List<ExitingBus> _exiting = [];
+  int? _shaking;
+  bool _bombMode = false;
+  bool _alert = false;
+  String? _banner;
+  Timer? _bannerTimer;
+  Pace _pace = Pace.medium;
+
+  /// True once a rewarded ad has helped on this level.
+  bool _assisted = false;
+  Timer? _alertTimer;
+  int _alertId = 0;
+  final Map<int, int> _fails = {};
+
+  /// The level after a rewarded ad is one tier easier.
+  bool _ease = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final old = _game;
+    setState(() {
+      _game = null;
+      for (final bus in _exiting) {
+        bus.controller.dispose();
+      }
+      _exiting.clear();
+      _bombMode = false;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    old?.dispose();
+    if (!mounted) return;
+    final eased = _ease;
+    _ease = false;
+    _assisted = false;
+    final adjust =
+        widget.daily ? 0 : context.read<ProgressService>().paceAdjust;
+    final level = await compute(_generate, (_number, eased, adjust));
+    if (!mounted) return;
+    final progress = context.read<ProgressService>();
+    final number = _number;
+    final game = GameController(
+      level.board,
+      ring: level.ring,
+      slots: level.slots,
+      hints: progress.count(PowerUp.hint),
+      undos: progress.count(PowerUp.undo),
+      bombs: progress.count(PowerUp.bomb),
+      shuffles: progress.count(PowerUp.shuffle),
+    );
+    var last = game.status;
+    var rewarded = false;
+    bool assisted() => _assisted;
+    game.addListener(() {
+      if (game.status != last) {
+        last = game.status;
+        if (last == GameStatus.won) AudioService.instance.play(Sfx.win);
+        if (last == GameStatus.failed) {
+          AudioService.instance.play(Sfx.fail);
+          _fails[number] = (_fails[number] ?? 0) + 1;
+          progress.noteFail();
+        }
+      }
+      progress.saveItems({
+        PowerUp.hint: game.hints,
+        PowerUp.undo: game.undos,
+        PowerUp.bomb: game.bombs,
+        PowerUp.shuffle: game.shuffles,
+      });
+      if (game.status != GameStatus.won || rewarded) return;
+      rewarded = true;
+      if (widget.daily) {
+        progress.claimDaily();
+      } else {
+        progress.record(number, game.stars);
+      }
+      progress.noteWin(heartsLeft: game.hearts, assisted: assisted());
+      final bonus =
+          (game.bestCombo > 1 ? game.bestCombo * 3 : 0) + level.pace.bonusCoins;
+      if (bonus > 0) progress.addCoins(bonus);
+    });
+    _bannerTimer?.cancel();
+    setState(() {
+      _game = game;
+      _pace = level.pace;
+      _banner = _number > 5 ? level.pace.banner : null;
+    });
+    _bannerTimer = Timer(const Duration(milliseconds: 3000), () {
+      if (mounted) setState(() => _banner = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    for (final bus in _exiting) {
+      bus.controller.dispose();
+    }
+    _shake.dispose();
+    _alertTimer?.cancel();
+    _bannerTimer?.cancel();
+    _game?.dispose();
+    super.dispose();
+  }
+
+  void _tap(GameController game, int cell) {
+    final arrow = game.board.occupant(cell);
+    if (arrow == null) return;
+    if (_bombMode) {
+      setState(() => _bombMode = false);
+      AudioService.instance.play(Sfx.exit);
+      game.useBomb(cell);
+      return;
+    }
+    final outcome = game.tap(cell);
+    if (outcome == MoveOutcome.cracked) {
+      AudioService.instance.play(Sfx.tap);
+    }
+    if (outcome == MoveOutcome.exited) {
+      // Each bus in a combo sounds a little higher.
+      AudioService.instance
+          .play(Sfx.exit, rate: 1 + min(game.combo, 6) * .06);
+      if (context.read<ProgressService>().haptics) {
+        HapticFeedback.lightImpact();
+      }
+      _launch(arrow);
+      if (game.ring.isNotEmpty && !game.parked.contains(null)) _showAlert();
+    } else if (outcome == MoveOutcome.blocked ||
+        outcome == MoveOutcome.locked ||
+        outcome == MoveOutcome.parkingFull) {
+      if (outcome == MoveOutcome.parkingFull) {
+        _showAlert();
+      }
+      AudioService.instance.play(Sfx.error);
+      if (context.read<ProgressService>().haptics) {
+        HapticFeedback.heavyImpact();
+      }
+      setState(() => _shaking = arrow.cell);
+      _shake.forward(from: 0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final game = _game;
+    return Scaffold(
+      body: Container(
+        decoration: context.watch<ProgressService>().background,
+        child: SafeArea(
+          child: game == null
+              ? const Center(
+                  child: CircularProgressIndicator(color: Colors.white))
+              : ListenableBuilder(
+                  listenable: game,
+                  builder: (context, _) => Stack(
+                    children: [
+                      _play(context, game),
+                      if (_banner != null) _bannerView(),
+                      if (game.status == GameStatus.paused ||
+                          game.status == GameStatus.won ||
+                          game.status == GameStatus.failed)
+                        _overlay(context, game),
+                      if (game.status == GameStatus.won)
+                        const Positioned.fill(child: ConfettiBurst()),
+                    ],
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _play(BuildContext context, GameController game) {
+    final board = game.board;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Column(
+        children: [
+          HudBar(
+            title: widget.daily ? 'DAILY CHALLENGE' : 'LEVEL $_number',
+            busesLeft: board.arrows.length,
+            progress: game.progress,
+            hearts: game.hearts,
+            maxHearts: GameController.maxHearts,
+            onPause: game.togglePause,
+          ),
+          const SizedBox(height: 8),
+          if (game.ring.isNotEmpty)
+            ParkingPanel(key: ObjectKey(game), game: game),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: InteractiveViewer(
+                    maxScale: 2.5,
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: board.columns / board.rows,
+                        child: LayoutBuilder(
+                          builder: (context, box) => GestureDetector(
+                            onTapUp: (details) {
+                              final side = box.maxWidth / board.columns;
+                              final col = (details.localPosition.dx ~/ side)
+                                  .clamp(0, board.columns - 1);
+                              final row = (details.localPosition.dy ~/ side)
+                                  .clamp(0, board.rows - 1);
+                              _tap(game, row * board.columns + col);
+                            },
+                            child: CustomPaint(
+                              size: Size.infinite,
+                              painter: BoardPainter(
+                                board: board,
+                                shake: _shake,
+                                exiting: List.of(_exiting),
+                                shakingCell: _shaking,
+                                hintCell: game.hintCell,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (game.status == GameStatus.stuck)
+                  Positioned.fill(child: _stuckOverlay(game)),
+                if (_alert &&
+                    game.status == GameStatus.playing &&
+                    game.ring.isNotEmpty &&
+                    !game.parked.contains(null))
+                  Positioned(top: 6, left: 0, right: 0, child: _lotAlert(game)),
+              ],
+            ),
+          ),
+          HintLine(text: _message(game)),
+          PowerBar(
+            buttons: [
+              PowerButton(
+                icon: Icons.lightbulb,
+                label: 'Hint',
+                count: game.hints,
+                color: AppColors.orange,
+                adWhenEmpty: true,
+                onTap: game.hints > 0 ? game.useHint : () => _hintAd(game),
+              ),
+              PowerButton(
+                icon: Icons.undo,
+                label: 'Undo',
+                count: game.undos,
+                color: AppColors.blue,
+                onTap: game.undo,
+              ),
+              PowerButton(
+                icon: Icons.brightness_7,
+                label: 'Bomb',
+                count: game.bombs,
+                color: AppColors.red,
+                active: _bombMode,
+                onTap: () => setState(() => _bombMode = !_bombMode),
+              ),
+              PowerButton(
+                icon: Icons.shuffle,
+                label: 'Shuffle',
+                count: game.shuffles,
+                color: AppColors.purple,
+                onTap: game.shuffle,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Dims the board and shows a "no moves left" card on top of it.
+  Widget _stuckOverlay(GameController game) {
+    final full = game.ring.isNotEmpty && !game.parked.contains(null);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 300),
+      builder: (_, t, child) => Opacity(opacity: t, child: child),
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: .5),
+        child: Center(
+          child: PremiumCard(
+            icon: Icons.block,
+            accent: AppColors.red,
+            title: 'NO MOVES LEFT',
+            message: 'Use Undo, Bomb or Shuffle below, or start the level again.',
+            actions: [
+              if (full)
+                PillButton(
+                  large: true,
+                  label: '+1 slot',
+                  icon: Icons.ondemand_video,
+                  color: AppColors.orange,
+                  onTap: () => _slotAd(game),
+                ),
+              PillButton(
+                large: true,
+                label: 'Restart',
+                icon: Icons.refresh,
+                color: AppColors.blue,
+                onTap: game.restart,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A slim card over the top of the board when the parking lot is full.
+  Widget _lotAlert(GameController game) {
+    return PremiumCard(
+      key: ValueKey(_alertId),
+      compact: true,
+      icon: Icons.local_parking,
+      accent: AppColors.red,
+      title: 'PARKING FULL',
+      message: 'Only the ring colour can leave.',
+      actions: [
+        PillButton(
+          label: '+1 slot',
+          icon: Icons.ondemand_video,
+          color: AppColors.orange,
+          onTap: () => _slotAd(game),
+        ),
+      ],
+      onClose: () => setState(() => _alert = false),
+    );
+  }
+
+  String _message(GameController game) {
+    if (_bombMode) return 'Tap a bus to send it away';
+    if (game.ring.isNotEmpty && _number <= 8) {
+      return 'Send buses of the ring colour first. Others wait in parking.';
+    }
+    if (_number == 1) return 'Tap a bus with a clear road';
+    final types = game.board.arrows.values.map((a) => a.type).toSet();
+    if (types.contains(ArrowType.bomb)) return 'Bombs turn their neighbours';
+    if (types.contains(ArrowType.switcher)) {
+      return 'Switch buses turn after every exit';
+    }
+    if (game.board.arrows.values.any((a) => a.iced)) {
+      return 'Tap ice once to break it';
+    }
+    if (types.contains(ArrowType.chain)) return 'Clear the key bus first';
+    return '';
+  }
+
+  /// A short banner that tells the player what kind of level this is.
+  Widget _bannerView() {
+    final colour = switch (_pace) {
+      Pace.relief => AppColors.green,
+      Pace.hard => AppColors.orange,
+      Pace.boss => AppColors.purple,
+      _ => AppColors.red,
+    };
+    return Positioned(
+      top: 70,
+      left: 0,
+      right: 0,
+      child: IgnorePointer(
+        child: Center(
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey(_banner),
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 500),
+            curve: Curves.elasticOut,
+            builder: (_, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+              decoration: BoxDecoration(
+                color: colour,
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(color: Colors.white, width: 3),
+              ),
+              child: Text(
+                _pace == Pace.extreme
+                    ? '$_banner  ·  skip with an ad after 2 tries'
+                    : _banner!,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Shows the parking-full card for a few seconds.
+  void _showAlert() {
+    _alertTimer?.cancel();
+    setState(() {
+      _alert = true;
+      _alertId++;
+    });
+    _alertTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _alert = false);
+    });
+  }
+
+  /// Starts the departure animation for one bus.
+  void _launch(Arrow arrow) {
+    final controller = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 750));
+    final bus = ExitingBus(arrow, controller);
+    controller.addStatusListener((status) {
+      if (status != AnimationStatus.completed) return;
+      if (mounted) setState(() => _exiting.remove(bus));
+      WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
+    });
+    setState(() => _exiting.add(bus));
+    controller.forward();
+  }
+
+  Future<bool> _watchAd() async {
+    final earned = await AdService.instance.showRewarded();
+    if (!earned && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ad not available right now.')));
+    }
+    return earned && mounted;
+  }
+
+  Future<void> _revive(GameController game) async {
+    if (!await _watchAd()) return;
+    _ease = true;
+    _assisted = true;
+    game.revive();
+  }
+
+  Future<void> _skip() async {
+    if (!await _watchAd()) return;
+    _ease = true;
+    _assisted = true;
+    final progress = context.read<ProgressService>();
+    progress.record(_number, 1);
+    progress.noteWin(heartsLeft: 1, assisted: true);
+    _next(showAd: false);
+  }
+
+  Future<void> _slotAd(GameController game) async {
+    if (await _watchAd()) game.addSlot();
+  }
+
+  Future<void> _hintAd(GameController game) async {
+    if (!await _watchAd()) return;
+    game.grantHint();
+    game.useHint();
+  }
+
+  /// Interstitials appear here, between levels, never during play.
+  Future<void> _next({bool showAd = true}) async {
+    if (showAd) {
+      final removed = context.read<ProgressService>().adsRemoved;
+      await AdService.instance
+          .maybeShowInterstitial(_number, adsRemoved: removed);
+    }
+    if (!mounted) return;
+    _number++;
+    _load();
+  }
+
+  Widget _overlay(BuildContext context, GameController game) {
+    final won = game.status == GameStatus.won;
+    final paused = game.status == GameStatus.paused;
+    return ColoredBox(
+      color: Colors.black54,
+      child: Center(
+        child: Container(
+          margin: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: AppColors.panel,
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                won
+                    ? 'Level complete!'
+                    : paused
+                        ? 'Paused'
+                        : 'Out of hearts',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (won)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < 3; i++)
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: 1),
+                        duration: Duration(milliseconds: 500 + i * 250),
+                        curve: Curves.elasticOut,
+                        builder: (_, scale, child) =>
+                            Transform.scale(scale: scale, child: child),
+                        child: Icon(
+                            i < game.stars ? Icons.star : Icons.star_border,
+                            size: 56,
+                            color: AppColors.gold),
+                      ),
+                  ],
+                ),
+              if (won && (game.bestCombo > 1 || _pace.bonusCoins > 0))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    '${game.bestCombo > 1 ? 'Best combo x${game.bestCombo}   ' : ''}+${(game.bestCombo > 1 ? game.bestCombo * 3 : 0) + _pace.bonusCoins} bonus coins',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyLarge
+                        ?.copyWith(color: AppColors.gold),
+                  ),
+                ),
+              const SizedBox(height: 20),
+              if (game.status == GameStatus.failed) ...[
+                GlossyButton(
+                  label: 'Watch ad: +1 heart',
+                  icon: Icons.ondemand_video,
+                  color: AppColors.orange,
+                  onPressed: () => _revive(game),
+                ),
+                const SizedBox(height: 14),
+                if ((_fails[_number] ?? 0) >= (_pace == Pace.extreme ? 2 : 3)) ...[
+                  GlossyButton(
+                    label: 'Watch ad: skip level',
+                    icon: Icons.skip_next,
+                    color: AppColors.purple,
+                    onPressed: _skip,
+                  ),
+                  const SizedBox(height: 14),
+                ],
+              ],
+              GlossyButton(
+                label: won
+                    ? (widget.daily ? 'Done' : 'Next level')
+                    : paused
+                        ? 'Resume'
+                        : 'Try again',
+                icon: won || paused ? Icons.play_arrow : Icons.refresh,
+                color: AppColors.green,
+                onPressed: () {
+                  if (won && widget.daily) {
+                    Navigator.pop(context);
+                  } else if (won) {
+                    _next();
+                  } else if (paused) {
+                    game.togglePause();
+                  } else {
+                    game.restart();
+                  }
+                },
+              ),
+              const SizedBox(height: 18),
+              GlossyButton(
+                label: 'Exit',
+                icon: Icons.home,
+                color: AppColors.blue,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

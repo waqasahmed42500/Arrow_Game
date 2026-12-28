@@ -1,0 +1,26 @@
+name: arrow_realms
+description: An original arrow tap-away puzzle game.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  provider: ^6.1.6
+  shared_preferences: ^2.5.6
+  audioplayers: ^6.7.1
+  google_mobile_ads: ^9.3.0
+  in_app_purchase: ^3.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/sounds/
