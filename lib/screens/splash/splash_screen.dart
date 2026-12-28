@@ -1,13 +1,12 @@
-import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../../app/routes.dart';
-import '../../app/theme.dart';
-
+/// Usage: home: SplashScreen(next: const HomeScreen(), load: yourInitFunction)
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, required this.next, this.load});
+
+  final Widget next;
+  final Future<void> Function()? load;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -16,290 +15,249 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
   late final AnimationController _intro = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1500),
-  );
-
-  late final AnimationController _ambient = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 5),
-  )..repeat();
-
-  late final Animation<double> _logoScale = CurvedAnimation(
-    parent: _intro,
-    curve: const Interval(0, .72, curve: Curves.elasticOut),
-  );
-
-  late final Animation<double> _logoFade = CurvedAnimation(
-    parent: _intro,
-    curve: const Interval(0, .4, curve: Curves.easeOut),
-  );
-
-  late final Animation<Offset> _titleSlide = Tween<Offset>(
-    begin: const Offset(0, .35),
-    end: Offset.zero,
-  ).animate(
-    CurvedAnimation(
-      parent: _intro,
-      curve: const Interval(.28, .8, curve: Curves.easeOutCubic),
-    ),
-  );
-
-  Timer? _timer;
+      vsync: this, duration: const Duration(milliseconds: 2800));
+  late final AnimationController _loop = AnimationController(
+      vsync: this, duration: const Duration(seconds: 8))
+    ..repeat();
 
   @override
   void initState() {
     super.initState();
-    _intro.forward();
-    _timer = Timer(const Duration(milliseconds: 2600), () {
-      if (!mounted) return;
-      Navigator.pushReplacementNamed(context, AppRoutes.home);
-    });
+    _start();
+  }
+
+  Future<void> _start() async {
+    Future<void> load() async {
+      try {
+        await widget.load?.call();
+      } catch (e, s) {
+        debugPrint('Splash load failed: $e\n$s');
+      }
+    }
+
+    await Future.wait([_intro.forward().orCancel.catchError((_) {}), load()]);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(PageRouteBuilder(
+      transitionDuration: const Duration(milliseconds: 600),
+      pageBuilder: (_, __, ___) => widget.next,
+      transitionsBuilder: (_, a, __, child) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(
+          scale: Tween(begin: 1.08, end: 1.0)
+              .animate(CurvedAnimation(parent: a, curve: Curves.easeOut)),
+          child: child,
+        ),
+      ),
+    ));
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     _intro.dispose();
-    _ambient.dispose();
+    _loop.dispose();
     super.dispose();
   }
+
+  double _part(double from, double to, [Curve curve = Curves.easeOut]) =>
+      Interval(from, to, curve: curve).transform(_intro.value);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: AnimatedBuilder(
-        animation: _ambient,
-        builder: (context, _) {
-          final wave = _ambient.value * math.pi * 2;
-          return Container(
-            width: double.infinity,
-            height: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF101B55),
-                  Color(0xFF263E91),
-                  Color(0xFF4389D9),
-                  Color(0xFF17265F),
-                ],
-                stops: [0, .38, .72, 1],
+        animation: Listenable.merge([_intro, _loop]),
+        builder: (context, _) => DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF121A4D), Color(0xFF3A4DB0), Color(0xFF7B4FC9)],
+            ),
+          ),
+          child: CustomPaint(
+            painter: _SkyPainter(_loop.value),
+            child: SafeArea(
+              child: SizedBox.expand(
+                child: Column(
+                  children: [
+                    const Spacer(flex: 3),
+                    _logo(),
+                    const SizedBox(height: 36),
+                    _title(),
+                    const SizedBox(height: 14),
+                    Opacity(
+                      opacity: _part(0.55, 0.75),
+                      child: const Text('THINK  •  AIM  •  CLEAR',
+                          style: TextStyle(
+                              color: Color(0xFFFFE08A),
+                              letterSpacing: 3,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                    const Spacer(flex: 3),
+                    _progress(),
+                    const Spacer(),
+                  ],
+                ),
               ),
             ),
-            child: Stack(
-              children: [
-                Positioned(
-                  top: -100 + math.sin(wave) * 18,
-                  right: -90,
-                  child: _glow(const Color(0xFF63D8FF), 270),
-                ),
-                Positioned(
-                  bottom: -120 + math.cos(wave) * 15,
-                  left: -100,
-                  child: _glow(const Color(0xFF8B5CFF), 300),
-                ),
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: _SplashParticlesPainter(
-                      progress: _ambient.value,
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Spacer(flex: 3),
-                        FadeTransition(
-                          opacity: _logoFade,
-                          child: ScaleTransition(
-                            scale: _logoScale,
-                            child: Container(
-                              width: 176,
-                              height: 176,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Color(0xFFFFE98A),
-                                    AppColors.gold,
-                                    Color(0xFFE99A16),
-                                  ],
-                                ),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: .9),
-                                  width: 5,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppColors.gold.withValues(alpha: .3),
-                                    blurRadius: 38,
-                                    spreadRadius: 8,
-                                  ),
-                                  const BoxShadow(
-                                    color: Color(0x66000000),
-                                    blurRadius: 22,
-                                    offset: Offset(0, 12),
-                                  ),
-                                ],
-                              ),
-                              child: const Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.arrow_circle_up_rounded,
-                                    color: Color(0xFF26356F),
-                                    size: 124,
-                                  ),
-                                  Positioned(
-                                    bottom: 22,
-                                    child: Icon(
-                                      Icons.auto_awesome,
-                                      color: Colors.white,
-                                      size: 26,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 30),
-                        SlideTransition(
-                          position: _titleSlide,
-                          child: FadeTransition(
-                            opacity: _logoFade,
-                            child: Column(
-                              children: [
-                                Text(
-                                  'ARROW REALMS',
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .displaySmall
-                                      ?.copyWith(
-                                        fontSize: 34,
-                                        letterSpacing: 2.2,
-                                        fontWeight: FontWeight.w900,
-                                        shadows: const [
-                                          Shadow(
-                                            color: Colors.black38,
-                                            blurRadius: 12,
-                                            offset: Offset(0, 5),
-                                          ),
-                                        ],
-                                      ),
-                                ),
-                                const SizedBox(height: 9),
-                                Text(
-                                  'THINK • AIM • CLEAR',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: .78),
-                                    fontSize: 12,
-                                    letterSpacing: 3.1,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const Spacer(flex: 2),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 54),
-                          child: Column(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(20),
-                                child: const LinearProgressIndicator(
-                                  minHeight: 5,
-                                  backgroundColor: Colors.white24,
-                                  color: AppColors.gold,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                'PREPARING YOUR REALM',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: .72),
-                                  fontSize: 10,
-                                  letterSpacing: 2,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 22),
-                          child: Text(
-                            'A WORLD OF PUZZLES AWAITS',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: .5),
-                              fontSize: 9,
-                              letterSpacing: 2,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _glow(Color color, double size) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color.withValues(alpha: .22), color.withValues(alpha: 0)],
           ),
         ),
       ),
     );
   }
+
+  Widget _logo() {
+    final wave = math.sin(_loop.value * math.pi * 8);
+    return Transform.translate(
+      offset: Offset(0, wave * 6),
+      child: Transform.scale(
+        scale: _part(0, 0.45, Curves.elasticOut),
+        child: SizedBox(
+          width: 210,
+          height: 210,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Transform.rotate(
+                angle: _loop.value * math.pi * 2,
+                child: CustomPaint(
+                    size: const Size.square(210), painter: _OrbitPainter()),
+              ),
+              Container(
+                width: 150,
+                height: 150,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFFFE57A), Color(0xFFF2A516)],
+                  ),
+                  border: Border.all(color: Colors.white, width: 5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFFFC83D).withAlpha(140),
+                      blurRadius: 40 + wave * 12,
+                    ),
+                  ],
+                ),
+                child: Transform.translate(
+                  offset: Offset(0, -wave * 7),
+                  child: const Icon(Icons.arrow_upward_rounded,
+                      size: 92, color: Color(0xFF273470)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _title() {
+    const text = 'ARROW REALMS';
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(text.length, (i) {
+          final start = 0.2 + i * 0.025;
+          final t = _part(start, start + 0.25, Curves.easeOutBack);
+          return Transform.translate(
+            offset: Offset(0, (1 - t) * 30),
+            child: Opacity(
+              opacity: t.clamp(0.0, 1.0),
+              child: Text(text[i],
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 36,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2,
+                      shadows: [
+                        Shadow(color: Color(0xFF0B1038), offset: Offset(0, 4))
+                      ])),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _progress() {
+    // Stops at 90% until loading is really finished.
+    final value = Curves.easeInOut.transform(_intro.value) * 0.9;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 48),
+      child: Column(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              value: value,
+              minHeight: 10,
+              backgroundColor: Colors.white24,
+              color: const Color(0xFFFFCA28),
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text('PREPARING YOUR REALM',
+              style: TextStyle(
+                  color: Colors.white70, fontSize: 12, letterSpacing: 3)),
+        ],
+      ),
+    );
+  }
 }
 
-class _SplashParticlesPainter extends CustomPainter {
-  const _SplashParticlesPainter({required this.progress});
-
-  final double progress;
+/// Faint arrows floating upwards in the background.
+class _SkyPainter extends CustomPainter {
+  _SkyPainter(this.t);
+  final double t;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..style = PaintingStyle.fill;
-
-    for (var i = 0; i < 34; i++) {
-      final seed = i * 37.7;
-      final x = ((seed * 1.73) % 100) / 100 * size.width;
-      final baseY = ((seed * 2.31) % 100) / 100 * size.height;
-      final drift = math.sin(progress * math.pi * 2 + i) * 13;
-      final y = (baseY + drift + size.height) % size.height;
-      final radius = 1.2 + (i % 4) * .65;
-      paint.color = Colors.white.withValues(
-        alpha: .12 + (i % 3) * .08,
-      );
-      canvas.drawCircle(Offset(x, y), radius, paint);
+    final random = math.Random(7);
+    for (var i = 0; i < 22; i++) {
+      final s = 6 + random.nextDouble() * 14;
+      final x = random.nextDouble() * size.width;
+      final speed = 1 + random.nextInt(2);
+      final y = (random.nextDouble() - t * speed) % 1.0 * (size.height + 60) - 30;
+      final arrow = Path()
+        ..moveTo(x, y - s)
+        ..lineTo(x + s, y)
+        ..lineTo(x + s * 0.35, y)
+        ..lineTo(x + s * 0.35, y + s)
+        ..lineTo(x - s * 0.35, y + s)
+        ..lineTo(x - s * 0.35, y)
+        ..lineTo(x - s, y)
+        ..close();
+      canvas.drawPath(arrow, Paint()..color = Colors.white.withAlpha(16 + i * 2));
     }
   }
 
   @override
-  bool shouldRepaint(covariant _SplashParticlesPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+  bool shouldRepaint(_SkyPainter old) => old.t != t;
+}
+
+class _OrbitPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(8);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white54;
+    for (var i = 0; i < 3; i++) {
+      final a = i * math.pi * 2 / 3;
+      canvas.drawArc(rect, a, 1.2, false, line);
+      canvas.drawCircle(
+          rect.center + Offset.fromDirection(a + 1.55, rect.width / 2),
+          5,
+          Paint()..color = const Color(0xFFFFCA28));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OrbitPainter old) => false;
 }

@@ -37,7 +37,7 @@ class AppRoutes {
         ),
       ),
       pageBuilder: (_, __, ___) => switch (route.name) {
-        splash => const SplashScreen(),
+        splash => const SplashScreen(next: HomeScreen()),
         home => const HomeScreen(),
         worlds => const WorldScreen(),
         levels => LevelScreen(world: number ?? 0),
