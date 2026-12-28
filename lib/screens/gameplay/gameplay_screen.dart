@@ -156,8 +156,9 @@ class _GameplayScreenState extends State<GameplayScreen>
     if (arrow == null) return;
     if (_bombMode) {
       setState(() => _bombMode = false);
-      AudioService.instance.play(Sfx.exit);
-      game.useBomb(cell);
+      final used = game.useBomb(cell);
+      AudioService.instance.play(used ? Sfx.exit : Sfx.error);
+      if (used) _launch(arrow);
       return;
     }
     final outcome = game.tap(cell);
@@ -272,15 +273,22 @@ class _GameplayScreenState extends State<GameplayScreen>
                 ),
                 if (game.status == GameStatus.stuck)
                   Positioned.fill(child: _stuckOverlay(game)),
-                if (_alert &&
-                    game.status == GameStatus.playing &&
-                    game.ring.isNotEmpty &&
-                    !game.parked.contains(null))
-                  Positioned(top: 6, left: 0, right: 0, child: _lotAlert(game)),
               ],
             ),
           ),
-          HintLine(text: _message(game)),
+          // Fixed height, so the board never moves or gets covered.
+          SizedBox(
+            height: 72,
+            child: _alert &&
+                    game.status == GameStatus.playing &&
+                    game.ring.isNotEmpty &&
+                    !game.parked.contains(null)
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(width: 360, child: _lotAlert(game)),
+                  )
+                : Center(child: HintLine(text: _message(game))),
+          ),
           PowerBar(
             buttons: [
               PowerButton(
@@ -381,6 +389,7 @@ class _GameplayScreenState extends State<GameplayScreen>
 
   String _message(GameController game) {
     if (_bombMode) return 'Tap a bus to send it away';
+    if (game.deadEnd) return 'Dead end! Use Undo, Bomb or Shuffle';
     if (game.ring.isNotEmpty && _number <= 8) {
       return 'Send buses of the ring colour first. Others wait in parking.';
     }

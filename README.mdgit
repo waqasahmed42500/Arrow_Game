@@ -1,0 +1,1 @@
+"# Arrow_Game"  initgit add README.mdgit commit -m "first commit"git branch -M maingit remote remove origin git remote add origin https://github.com/waqasahmed42500/Arrow_Game.gitgit push -u origin main

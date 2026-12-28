@@ -73,6 +73,24 @@ class GameController extends ChangeNotifier {
 
   bool _playable(Arrow a) => a.iced || _canLeave(a);
 
+  /// True when it is proven that no order of taps can finish from here.
+  bool deadEnd = false;
+
+  List<int>? _solve(BoardState from, LevelSolver solver) => solver.solve(from,
+      ring: ring,
+      consumed: consumed,
+      waiting: parked.whereType<int>().toList(),
+      slots: slots);
+
+  /// Only checked when parking is nearly full, to keep every tap quick.
+  void _checkDeadEnd() {
+    deadEnd = false;
+    if (ring.isEmpty || status != GameStatus.playing) return;
+    if (parked.where((p) => p == null).length > 1) return;
+    final solver = LevelSolver(nodeLimit: 600);
+    deadEnd = _solve(_board, solver) == null && !solver.gaveUp;
+  }
+
   /// Events for the parking panel to animate. Reading them clears the list.
   List<LotEvent> takeEvents() {
     final out = List.of(_events);
@@ -139,6 +157,8 @@ class GameController extends ChangeNotifier {
   }
 
   void _refreshStatus() {
+    deadEnd = false;
+    if (status == GameStatus.paused || status == GameStatus.failed) return;
     if (_board.isCleared) {
       status = GameStatus.won;
     } else if (!engine
@@ -148,6 +168,7 @@ class GameController extends ChangeNotifier {
     } else {
       status = GameStatus.playing;
     }
+    _checkDeadEnd();
   }
 
   /// The most useful bus to point at: one the ring is waiting for.
@@ -157,20 +178,26 @@ class GameController extends ChangeNotifier {
         if (_playable(_board.arrows[cell]!)) cell,
     ];
     if (options.isEmpty) return null;
-    final matching = options
-        .where((cell) => _board.arrows[cell]!.colorIndex == frontColor)
-        .toList();
-    if (matching.isNotEmpty) return matching.first;
-    final path = LevelSolver().solve(_board);
-    return path == null || path.isEmpty || !options.contains(path.first)
-        ? options.first
-        : path.first;
+    final solver = LevelSolver(nodeLimit: 3000);
+    final path = _solve(_board, solver);
+    if (path != null && path.isNotEmpty) return path.first;
+    if (!solver.gaveUp) {
+      // No way to finish: say so instead of pointing further into the trap.
+      deadEnd = true;
+      return null;
+    }
+    return options.firstWhere(
+        (cell) => _board.arrows[cell]!.colorIndex == frontColor,
+        orElse: () => options.first);
   }
 
   void useHint() {
     if (status != GameStatus.playing || hints <= 0) return;
     final pick = _chooseHint();
-    if (pick == null) return;
+    if (pick == null) {
+      notifyListeners();
+      return;
+    }
     hints--;
     hintCell = pick;
     notifyListeners();
@@ -214,17 +241,20 @@ class GameController extends ChangeNotifier {
 
   /// Power-up: sends any one bus away, ignoring the road. The parking rules
   /// still apply, so it can rescue a stuck board but never skips the ring.
-  void useBomb(int cell) {
+  bool useBomb(int cell) {
     final allowed =
         status == GameStatus.playing || status == GameStatus.stuck;
     final target = _board.occupant(cell);
-    if (!allowed || bombs <= 0 || target == null || !_canLeave(target)) return;
+    if (!allowed || bombs <= 0 || target == null || !_canLeave(target)) {
+      return false;
+    }
     bombs--;
     _commit(
       _board.withArrows(
           _board.arrows.values.where((a) => a.cell != target.cell)),
       left: target,
     );
+    return true;
   }
 
   /// Power-up: new directions that are guaranteed solvable.
@@ -232,10 +262,16 @@ class GameController extends ChangeNotifier {
     final allowed =
         status == GameStatus.playing || status == GameStatus.stuck;
     if (!allowed || shuffles <= 0) return;
-    final next = const BoardShuffler().shuffle(_board, Random());
-    if (next == null) return;
-    shuffles--;
-    _commit(next);
+    // Keep only a layout that can be finished with the current parking.
+    final random = Random();
+    for (var i = 0; i < 12; i++) {
+      final next = const BoardShuffler().shuffle(_board, random);
+      if (next == null) continue;
+      if (_solve(next, LevelSolver(nodeLimit: 800)) == null) continue;
+      shuffles--;
+      _commit(next);
+      return;
+    }
   }
 
   /// Call after a rewarded ad for a hint.
@@ -249,6 +285,7 @@ class GameController extends ChangeNotifier {
     if (status != GameStatus.failed) return;
     hearts = 1;
     hints++;
+    status = GameStatus.playing;
     _refreshStatus();
     notifyListeners();
   }
@@ -270,6 +307,7 @@ class GameController extends ChangeNotifier {
     consumed = 0;
     combo = 0;
     bestCombo = 0;
+    deadEnd = false;
     parked = List<int?>.filled(slots, null, growable: true);
     hintCell = null;
     status = GameStatus.playing;
