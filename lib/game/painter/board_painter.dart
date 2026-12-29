@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../models/arrow.dart';
+import 'vehicle_sprites.dart';
 import '../models/board_state.dart';
 
 /// A bus that is driving away. Each one has its own clock, so several can
@@ -247,6 +248,36 @@ class BoardPainter extends CustomPainter {
     final middle = _centre(a, at, side);
     canvas.translate(middle.dx, middle.dy);
     canvas.scale(side);
+
+    // Use the picture when there is one; the code below is the fallback.
+    final roofMiddle = VehicleSprites.paint(canvas, a, base);
+    if (roofMiddle != null) {
+      // A small decal on the roof, outlined in the vehicle's own colour.
+      canvas.translate(roofMiddle.dx, roofMiddle.dy);
+      canvas.rotate(a.direction.index * pi / 2);
+      // A small car has a small roof, so its arrow is shorter.
+      if (a.length == 1) canvas.scale(.9, .65);
+      // Long and slim: a narrow shaft with a small head.
+      final sign = Path()
+        ..moveTo(0, -.21)
+        ..lineTo(.12, -.04)
+        ..lineTo(.043, -.04)
+        ..lineTo(.043, .2)
+        ..lineTo(-.043, .2)
+        ..lineTo(-.043, -.04)
+        ..lineTo(-.12, -.04)
+        ..close();
+      canvas.drawPath(
+          sign,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = .045
+            ..strokeJoin = StrokeJoin.round
+            ..color = Color.lerp(base, Colors.black, .12)!);
+      canvas.drawPath(sign, Paint()..color = const Color(0xF2FFFFFF));
+      canvas.restore();
+      return;
+    }
 
     // Soft shadow on the road.
     canvas.drawRRect(round(whole.shift(const Offset(.04, .08)), .18),
