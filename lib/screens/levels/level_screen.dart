@@ -31,8 +31,33 @@ class _LevelScreenState extends State<LevelScreen>
 
   late final int _first = widget.world * World.levelCount + 1;
 
-  /// Only Fantasy Valley has its pictures so far.
-  bool get _art => widget.world == 0;
+  /// Pictures and road colours of each world, in [World.all] order. A world
+  /// without an entry shows only its gradient and road.
+  static const _scenery = [
+    (
+      background: 'map_bg_fantasy',
+      landmark: 'prop_fantasy_house',
+      tall: 'prop_fantasy_tree',
+      low: 'prop_fantasy_flowers',
+      road: (Color(0xFF8D6A3F), Color(0xFFE7C98E), Color(0xFFBFA272)),
+    ),
+    (
+      background: 'map_bg_desert',
+      landmark: 'prop_desert_palace',
+      tall: 'prop_desert_palm',
+      low: 'prop_desert_rocks',
+      // Darker than Fantasy's road, so it stands out on sand.
+      road: (Color(0xFF7A4220), Color(0xFFC98A4B), Color(0xFFA86C36)),
+    ),
+    (
+      background: 'map_bg_frozen',
+      landmark: 'prop_frozen_palace',
+      tall: 'prop_frozen_pine',
+      low: 'prop_frozen_crystals',
+      // A deep ice blue, so the road stands out on snow.
+      road: (Color(0xFF2F5E8E), Color(0xFF86B6DC), Color(0xFF5C8FBC)),
+    ),
+  ];
 
   @override
   void didChangeDependencies() {
@@ -80,6 +105,8 @@ class _LevelScreenState extends State<LevelScreen>
   /// The whole world on one tall canvas; level 1 is at the bottom.
   Widget _map(BoxConstraints box, ProgressService progress, World info) {
     final w = box.maxWidth;
+    final art =
+        widget.world < _scenery.length ? _scenery[widget.world] : null;
     const height = _bottom + _top + (World.levelCount - 1) * _step;
     final points = [
       for (var i = 0; i < World.levelCount; i++)
@@ -114,9 +141,9 @@ class _LevelScreenState extends State<LevelScreen>
             end: Alignment.bottomCenter,
             colors: info.colors,
           ),
-          image: _art
-              ? const DecorationImage(
-                  image: AssetImage('assets/images/map_bg_fantasy.png'),
+          image: art != null
+              ? DecorationImage(
+                  image: AssetImage('assets/images/${art.background}.png'),
                   fit: BoxFit.fitWidth,
                   repeat: ImageRepeat.repeatY,
                   alignment: Alignment.bottomCenter,
@@ -127,27 +154,28 @@ class _LevelScreenState extends State<LevelScreen>
           children: [
             Positioned.fill(
               child: RepaintBoundary(
-                child: CustomPaint(painter: _RoadPainter(points, at)),
+                child: CustomPaint(
+                  painter: _RoadPainter(points, at,
+                      art?.road ?? _scenery.first.road),
+                ),
               ),
             ),
-            if (_art)
+            if (art != null)
               Positioned(
                 left: w * .2,
                 top: 80,
-                child: _image('prop_fantasy_house', w * .6),
+                child: _image(art.landmark, w * .6),
               ),
             // Far things first, so nearer ones overlap them.
             for (var i = World.levelCount - 1; i >= 0; i--) ...[
-              if (_art && i % 10 == 4)
-                prop('prop_fantasy_house', i, w * .54)
-              else if (_art && i.isEven)
-                prop(
-                    i % 4 == 0 ? 'prop_fantasy_flowers' : 'prop_fantasy_tree',
-                    i,
+              if (art != null && i % 10 == 4)
+                prop(art.landmark, i, w * .54)
+              else if (art != null && i.isEven)
+                prop(i % 4 == 0 ? art.low : art.tall, i,
                     w * (i % 4 == 0 ? .44 : .52))
-              else if (_art)
-                // Small flower patches fill the gaps between big scenery.
-                prop('prop_fantasy_flowers', i, w * .24),
+              else if (art != null)
+                // Small patches fill the gaps between big scenery.
+                prop(art.low, i, w * .24),
               _node(progress, _first + i, points[i]),
             ],
           ],
@@ -330,10 +358,11 @@ class _LevelScreenState extends State<LevelScreen>
 
 /// A winding dirt road; the part already unlocked has golden stones.
 class _RoadPainter extends CustomPainter {
-  const _RoadPainter(this.points, this.reached);
+  const _RoadPainter(this.points, this.reached, this.colors);
 
   final List<Offset> points;
   final int reached;
+  final (Color edge, Color fill, Color stone) colors;
 
   Path _path(int from, int to) {
     final path = Path()..moveTo(points[from].dx, points[from].dy);
@@ -355,8 +384,8 @@ class _RoadPainter extends CustomPainter {
       ..color = color;
     final road = _path(0, points.length - 1);
     canvas.drawPath(road, stroke(const Color(0x55000000), 46));
-    canvas.drawPath(road, stroke(const Color(0xFF8D6A3F), 42));
-    canvas.drawPath(road, stroke(const Color(0xFFE7C98E), 32));
+    canvas.drawPath(road, stroke(colors.$1, 42));
+    canvas.drawPath(road, stroke(colors.$2, 32));
     void stones(Path path, Color color) {
       for (final metric in path.computeMetrics()) {
         for (var d = 0.0; d < metric.length; d += 22) {
@@ -365,11 +394,13 @@ class _RoadPainter extends CustomPainter {
       }
     }
 
-    stones(road, const Color(0xFFBFA272));
+    stones(road, colors.$3);
     if (reached > 0) stones(_path(0, reached), AppColors.gold);
   }
 
   @override
   bool shouldRepaint(_RoadPainter old) =>
-      old.reached != reached || old.points.first != points.first;
+      old.reached != reached ||
+      old.colors != colors ||
+      old.points.first != points.first;
 }

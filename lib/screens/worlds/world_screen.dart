@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -38,6 +39,10 @@ class _WorldScreenState extends State<WorldScreen>
     with TickerProviderStateMixin {
   static const _infoHeight = 220.0;
   static const _art = ['world_fantasy', 'world_desert', 'world_frozen'];
+
+  /// Locked worlds whose level map can be looked at in debug builds. Levels
+  /// stay locked and saved progress is not touched.
+  static const _previews = {1, 2};
 
   late final _float =
       AnimationController(vsync: this, duration: const Duration(seconds: 3));
@@ -262,7 +267,17 @@ class _WorldScreenState extends State<WorldScreen>
                       Text(' $stars/${World.levelCount * 3}', style: body),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  if (!open && kDebugMode && _previews.contains(i))
+                    TextButton.icon(
+                      onPressed: () => Navigator.pushNamed(
+                          context, AppRoutes.levels,
+                          arguments: i),
+                      icon: const Icon(Icons.visibility_rounded,
+                          color: Colors.white),
+                      label: Text('Preview levels', style: body),
+                    )
+                  else
+                    const SizedBox(height: 20),
                   SizedBox(
                     height: 64,
                     width: 280,
