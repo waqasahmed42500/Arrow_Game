@@ -7,6 +7,7 @@ import '../../app/routes.dart';
 import '../../app/theme.dart';
 import '../../services/progress/progress_service.dart';
 import '../../widgets/buttons/glossy_button.dart';
+import '../../widgets/picture_background.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -16,8 +17,9 @@ class HomeScreen extends StatelessWidget {
     final progress = context.watch<ProgressService>();
 
     return Scaffold(
-      body: Container(
+      body: PictureBackground(
         decoration: progress.background,
+        image: 'bg_home',
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, box) => SingleChildScrollView(
@@ -135,7 +137,7 @@ class _Hero extends StatelessWidget {
             offset: Offset(0, math.sin(t * math.pi * 2) * 8),
             child: child,
           ),
-          child: Container(
+          child: GameLogo(size: 132, fallback: Container(
             width: 132,
             height: 132,
             decoration: BoxDecoration(
@@ -156,7 +158,7 @@ class _Hero extends StatelessWidget {
               color: Color(0xFF293875),
               size: 84,
             ),
-          ),
+          )),
         ),
         const SizedBox(height: 22),
         Text(

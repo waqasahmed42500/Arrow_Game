@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../widgets/picture_background.dart';
 
 /// Usage: home: SplashScreen(next: const HomeScreen(), load: yourInitFunction)
 class SplashScreen extends StatefulWidget {
@@ -66,7 +67,8 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       body: AnimatedBuilder(
         animation: Listenable.merge([_intro, _loop]),
-        builder: (context, _) => DecoratedBox(
+        builder: (context, _) => PictureBackground(
+          image: 'bg_home',
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
@@ -123,7 +125,7 @@ class _SplashScreenState extends State<SplashScreen>
                 child: CustomPaint(
                     size: const Size.square(210), painter: _OrbitPainter()),
               ),
-              Container(
+              GameLogo(size: 160, fallback: Container(
                 width: 150,
                 height: 150,
                 decoration: BoxDecoration(
@@ -146,7 +148,7 @@ class _SplashScreenState extends State<SplashScreen>
                   child: const Icon(Icons.arrow_upward_rounded,
                       size: 92, color: Color(0xFF273470)),
                 ),
-              ),
+              )),
             ],
           ),
         ),

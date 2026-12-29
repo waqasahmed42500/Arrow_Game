@@ -6,7 +6,8 @@ const _layouts = [
   ['.^..', '.>>.', '...v', '....'],
   ['..v.', '>>..', '..<.', '....'],
   ['>>v.', '..v.', 'v.<.', '....'],
-  ['>>>v', '^..v', '^..v', '<<<<'],
+  // Level 5 is the first real puzzle: only two cars are free at each step.
+  ['>v.v^', 'v.>>^', '.v^.v', 'v<<<<', '>>>v.'],
 ];
 
 const _symbols = {
@@ -18,8 +19,9 @@ const _symbols = {
 
 /// Handcrafted levels 1 to 5.
 BoardState tutorialLevel(int level) {
-  final text = _layouts[level - 1].join();
-  return BoardState(rows: 4, columns: 4, arrows: [
+  final layout = _layouts[level - 1];
+  final text = layout.join();
+  return BoardState(rows: layout.length, columns: layout.first.length, arrows: [
     for (var i = 0; i < text.length; i++)
       if (_symbols.containsKey(text[i]))
         Arrow(

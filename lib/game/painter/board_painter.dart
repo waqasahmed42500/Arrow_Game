@@ -211,124 +211,190 @@ class BoardPainter extends CustomPainter {
     canvas.drawLine(inner.topRight, inner.bottomLeft, line);
   }
 
-  /// [roll] is how far the bus has driven, in cells; it turns the tyres.
+  /// [roll] is how far the bus has driven, in cells; it turns the wheels.
   /// Draws just the vehicle body. The parking lot reuses it.
+  ///
+  /// The board is flat, but each bus is seen a little from the front: the
+  /// roof sits higher than the wheels, so a side wall with windows shows.
   static void paintBody(Canvas canvas, Arrow a, Offset at, double side,
       {double roll = 0}) {
     final base = _palette[a.colorIndex % _palette.length];
-    final angle = a.direction.index * pi / 2;
-    final hh = (a.length - .16) / 2;
-    final body = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset.zero, width: .6, height: 2 * hh),
-        const Radius.circular(.13));
+    final light = Color.lerp(base, Colors.white, .32)!;
+    final shade = Color.lerp(base, Colors.black, .22)!;
+    final line = Color.lerp(base, Colors.black, .45)!;
+    final horizontal = a.direction.dc != 0;
+    final half = (a.length - .1) / 2;
+    final wall = horizontal ? .29 : .22; // height of the visible side
+
+    // Everything below is in cells, with the middle of the bus at (0, 0).
+    final whole = horizontal
+        ? Rect.fromLTRB(-half, -.39, half, .37)
+        : Rect.fromLTRB(-.31, -half, .31, half - .04);
+    final roof =
+        Rect.fromLTRB(whole.left, whole.top, whole.right, whole.bottom - wall);
+
+    RRect round(Rect rect, double radius) =>
+        RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    RRect box(double l, double t, double w, double h, double radius) =>
+        round(Rect.fromLTWH(l, t, w, h), radius);
+
+    final glass = Paint()..color = const Color(0xFF2F4A63);
+    final shine = Paint()..color = const Color(0x66FFFFFF);
+    final lamp = Paint()..color = const Color(0xFFFFF59D);
+    final tail = Paint()..color = const Color(0xFFD32F2F);
 
     canvas.save();
     final middle = _centre(a, at, side);
     canvas.translate(middle.dx, middle.dy);
     canvas.scale(side);
 
-    void layer(double drop, void Function() draw) {
-      canvas.save();
-      canvas.translate(0, drop);
-      canvas.rotate(angle);
-      draw();
-      canvas.restore();
+    // Soft shadow on the road.
+    canvas.drawRRect(round(whole.shift(const Offset(.04, .08)), .18),
+        Paint()..color = const Color(0x40000000));
+
+    // Wheels peek out under the side wall.
+    final wheels = horizontal
+        ? [
+            Offset(-half + .24, whole.bottom),
+            Offset(half - .24, whole.bottom),
+          ]
+        : [
+            Offset(-.24, whole.bottom - .02),
+            Offset(.24, whole.bottom - .02),
+          ];
+    void drawWheels() {
+      for (final wheel in wheels) {
+        canvas.drawCircle(wheel, .095, Paint()..color = const Color(0xFF232B33));
+        canvas.drawCircle(wheel, .045, Paint()..color = const Color(0xFFCFD8DC));
+        canvas.drawLine(
+            wheel,
+            wheel + Offset.fromDirection(roll * 9, .045),
+            Paint()
+              ..color = const Color(0xFF546E7A)
+              ..strokeWidth = .02);
+      }
     }
 
-    layer(.09, () => canvas.drawRRect(body, Paint()..color = Colors.black26));
-    layer(.05, () {
-      canvas.drawRRect(
-          body, Paint()..color = Color.lerp(base, Colors.black, .4)!);
-    });
-    layer(0, () {
-      final tyre = Paint()..color = const Color(0xFF263238);
-      final tread = Paint()
-        ..color = const Color(0xFF78909C)
-        ..strokeWidth = .018;
-      for (final x in [-.31, .31]) {
-        for (final y in [-hh + .17, hh - .17]) {
-          canvas.drawRRect(
-            RRect.fromRectAndRadius(
-                Rect.fromCenter(center: Offset(x, y), width: .08, height: .18),
-                const Radius.circular(.03)),
-            tyre,
-          );
-          for (var i = 0; i < 3; i++) {
-            final line = ((i * .06 - roll * .9) % .18) - .09;
-            canvas.drawLine(
-                Offset(x - .035, y + line), Offset(x + .035, y + line), tread);
-          }
-        }
-      }
-      canvas.drawRRect(
-        body,
-        Paint()
-          ..shader = LinearGradient(
-            colors: [Color.lerp(base, Colors.white, .4)!, base],
-          ).createShader(body.outerRect),
-      );
-      final dark = Paint()..color = const Color(0xFF37474F);
-      RRect r(double l, double t, double w, double h, double radius) =>
-          RRect.fromRectAndRadius(
-              Rect.fromLTWH(l, t, w, h), Radius.circular(radius));
-      canvas.drawRRect(r(-.23, -hh + .05, .46, .15, .05), dark);
-      canvas.drawRRect(r(-.23, hh - .15, .46, .09, .04), dark);
-      canvas.drawRRect(r(-.2, -hh - .01, .4, .03, .015), dark);
-      // Gloss, a darker outline and side windows seen from above.
-      canvas.drawRRect(
-          r(-.27, -hh + .1, .06, 2 * hh - .3, .03), Paint()..color = Colors.white24);
-      canvas.drawRRect(
-        body,
+    // Body and side wall.
+    canvas.drawRRect(round(whole, .17), Paint()..color = shade);
+    canvas.drawRRect(
+        round(whole, .17),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = .02
-          ..color = Color.lerp(base, Colors.black, .35)!,
-      );
-      final pane = Paint()..color = const Color(0xAA37474F);
-      for (final x in [-.245, .245]) {
-        for (var y = -hh + .27; y < hh - .3; y += .2) {
-          canvas.drawRRect(r(x - .03, y, .06, .15, .02), pane);
+          ..strokeWidth = .025
+          ..color = line);
+
+    final top = roof.bottom + .035;
+    if (horizontal) {
+      // A row of side windows with a white stripe under them.
+      final count = a.length * 2;
+      final step = (2 * half - .2) / count;
+      for (var i = 0; i < count; i++) {
+        final x = -half + .1 + i * step;
+        canvas.drawRRect(box(x + .015, top - .01, step - .03, .16, .035), glass);
+        canvas.drawRect(
+            Rect.fromLTWH(x + .04, top + .01, (step - .04) * .35, .035), shine);
+      }
+      canvas.drawRect(Rect.fromLTWH(-half + .04, top + .175, 2 * half - .08, .028),
+          Paint()..color = Colors.white70);
+    } else {
+      // The end of the bus: windscreen and lamps facing us.
+      canvas.drawRRect(box(-.23, top - .015, .46, .13, .035), glass);
+      final facing = a.direction == Direction.down ? lamp : tail;
+      for (final x in const [-.21, .21]) {
+        canvas.drawCircle(Offset(x, top + .16), .035, facing);
+      }
+    }
+    drawWheels();
+
+    // Roof.
+    canvas.drawRRect(
+        round(roof, .17),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [light, base],
+          ).createShader(roof));
+    canvas.drawRRect(
+        round(roof, .17),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .025
+          ..color = line);
+    canvas.drawRRect(
+        round(roof.deflate(.075), .1), Paint()..color = const Color(0x33FFFFFF));
+
+    // Windscreen on the roof edge shows which end is the front.
+    final c = roof.center;
+    switch (a.direction) {
+      case Direction.right:
+        canvas.drawRRect(
+            box(roof.right - .17, roof.top + .07, .11, roof.height - .14, .04),
+            glass);
+      case Direction.left:
+        canvas.drawRRect(
+            box(roof.left + .06, roof.top + .07, .11, roof.height - .14, .04),
+            glass);
+      case Direction.up:
+        canvas.drawRRect(box(-.23, roof.top + .06, .46, .13, .05), glass);
+        for (final x in const [-.2, .2]) {
+          canvas.drawCircle(Offset(x, roof.top + .025), .032, lamp);
+        }
+      case Direction.down:
+        canvas.drawRRect(box(-.23, roof.bottom - .13, .46, .08, .035), glass);
+    }
+
+    if (!horizontal) {
+      // Side windows along both edges of an upright bus.
+      final from = roof.top + .22;
+      final count = max(1, ((roof.bottom - .16 - from) / .2).floor());
+      final step = (roof.bottom - .16 - from) / count;
+      for (var i = 0; i < count; i++) {
+        for (final x in const [-.275, .195]) {
+          canvas.drawRRect(
+              box(x, from + i * step + .02, .08, step - .04, .025), glass);
         }
       }
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromCenter(center: const Offset(0, .03), width: .44, height: 2 * hh - .46),
-            const Radius.circular(.07)),
-        Paint()..color = Colors.white24,
-      );
-      canvas.drawRRect(
-          r(-.08, hh - .25, .16, .06, .02), Paint()..color = Colors.white38);
-      for (var i = 1; i < a.length; i++) {
-        final y = i - a.length / 2;
-        canvas.drawLine(Offset(-.2, y), Offset(.2, y),
-            Paint()..color = Colors.white38..strokeWidth = .02);
+    }
+    if (a.length > 1) {
+      // Two vents, one on each side of the arrow.
+      final offset = (a.length - 1) * .42;
+      for (final sign in const [-1.0, 1.0]) {
+        final at = horizontal
+            ? c + Offset(sign * offset, 0)
+            : c + Offset(0, sign * offset);
+        final vent = round(
+            Rect.fromCenter(center: at, width: .24, height: .24), .06);
+        canvas.drawRRect(vent.shift(const Offset(0, .025)),
+            Paint()..color = const Color(0x40000000));
+        canvas.drawRRect(vent, Paint()..color = light);
+        for (final y in const [-.045, .045]) {
+          canvas.drawRect(
+              Rect.fromCenter(
+                  center: at + Offset(0, y), width: .15, height: .025),
+              Paint()..color = shade);
+        }
       }
-      canvas.drawPath(
-        Path()
-          ..moveTo(0, -.14)
-          ..lineTo(.14, .01)
-          ..lineTo(.05, .01)
-          ..lineTo(.05, .13)
-          ..lineTo(-.05, .13)
-          ..lineTo(-.05, .01)
-          ..lineTo(-.14, .01)
-          ..close(),
-        Paint()..color = Colors.white,
-      );
-      for (final x in [-.34, .34]) {
-        canvas.drawCircle(Offset(x, -hh + .2), .04, dark);
-      }
-      final lamp = Paint()..color = const Color(0xFFFFF59D);
-      final tail = Paint()..color = const Color(0xFFD32F2F);
-      for (final x in [-.2, .2]) {
-        canvas.drawCircle(Offset(x, -hh + .01), .04, lamp);
-        canvas.drawRRect(
-            RRect.fromRectAndRadius(
-                Rect.fromCenter(center: Offset(x, hh), width: .1, height: .04),
-                const Radius.circular(.015)),
-            tail);
-      }
-    });
+    }
+
+    // The big arrow.
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(a.direction.index * pi / 2);
+    final arrow = Path()
+      ..moveTo(0, -.17)
+      ..lineTo(.16, .01)
+      ..lineTo(.065, .01)
+      ..lineTo(.065, .15)
+      ..lineTo(-.065, .15)
+      ..lineTo(-.065, .01)
+      ..lineTo(-.16, .01)
+      ..close();
+    canvas.drawPath(arrow.shift(const Offset(0, .02)), Paint()..color = line);
+    canvas.drawPath(arrow, Paint()..color = Colors.white);
+    canvas.restore();
+
     canvas.restore();
   }
 

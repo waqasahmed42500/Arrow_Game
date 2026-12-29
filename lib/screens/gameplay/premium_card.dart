@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// A glossy dark-purple card with a gold edge, a glowing badge and a
-/// bouncy entrance. The full size is for big moments such as "no moves
-/// left"; the compact size is a slim bar for short alerts.
+/// A card with a glowing badge and a bouncy entrance. The full size is a
+/// dark-purple card for big moments such as "no moves left"; the compact size
+/// is a slim white bar for short alerts.
 class PremiumCard extends StatefulWidget {
   const PremiumCard({
     super.key,
@@ -130,7 +130,15 @@ class _PremiumCardState extends State<PremiumCard>
   Widget _compact() => Container(
         margin: const EdgeInsets.symmetric(horizontal: 8),
         padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
-        decoration: _frame(22),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .96),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: widget.accent, width: 2),
+          boxShadow: const [
+            BoxShadow(
+                color: Colors.black26, blurRadius: 14, offset: Offset(0, 6)),
+          ],
+        ),
         child: Row(
           children: [
             _badge(46),
@@ -143,7 +151,7 @@ class _PremiumCardState extends State<PremiumCard>
                   Text(
                     widget.title,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: Color(0xFF26305C),
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
                       letterSpacing: .8,
@@ -151,7 +159,7 @@ class _PremiumCardState extends State<PremiumCard>
                   ),
                   Text(
                     widget.message,
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    style: const TextStyle(color: Color(0xFF5F678C), fontSize: 12),
                   ),
                 ],
               ),
@@ -164,7 +172,7 @@ class _PremiumCardState extends State<PremiumCard>
               IconButton(
                 onPressed: widget.onClose,
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.close, color: Colors.white54, size: 20),
+                icon: const Icon(Icons.close, color: Color(0xFF8A90AE), size: 20),
               ),
           ],
         ),

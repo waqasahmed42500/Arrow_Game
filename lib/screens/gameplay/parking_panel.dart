@@ -19,9 +19,13 @@ class ParkingPanel extends StatefulWidget {
 }
 
 class _ParkingPanelState extends State<ParkingPanel>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final Queue<LotEvent> _queue = Queue();
   late final AnimationController _clock = AnimationController(vsync: this);
+  late final AnimationController _idle = AnimationController(
+      vsync: this, duration: const Duration(seconds: 2))
+    ..repeat();
+  final Stopwatch _patience = Stopwatch()..start();
   late List<int?> _slots = List<int?>.filled(widget.game.slots, null);
   int _consumed = 0;
   LotStep? _step;
@@ -37,10 +41,19 @@ class _ParkingPanelState extends State<ParkingPanel>
   void dispose() {
     widget.game.removeListener(_onGame);
     _clock.dispose();
+    _idle.dispose();
     super.dispose();
   }
 
   void _onGame() {
+    // Nobody gets impatient while the game is paused or over.
+    if (widget.game.status != GameStatus.playing) {
+      _patience
+        ..stop()
+        ..reset();
+    } else {
+      _patience.start();
+    }
     _queue.addAll(widget.game.takeEvents());
     if (!_running) _run();
   }
@@ -58,6 +71,7 @@ class _ParkingPanelState extends State<ParkingPanel>
         continue;
       }
       final boards = event.type == LotEventType.board;
+      if (boards) _patience.reset();
       final step = LotStep(event, boards ? widget.game.ring[_consumed] : null);
       setState(() {
         if (!boards) _slots[event.slot] = event.color;
@@ -98,6 +112,8 @@ class _ParkingPanelState extends State<ParkingPanel>
             parked: List.of(_slots),
             step: _step,
             clock: _clock,
+            idle: _idle,
+            patience: _patience,
           ),
         ),
       );

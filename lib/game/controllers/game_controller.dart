@@ -274,6 +274,22 @@ class GameController extends ChangeNotifier {
     }
   }
 
+  /// Call after a rewarded ad for an undo, bomb or shuffle.
+  void grantUndo() {
+    undos++;
+    notifyListeners();
+  }
+
+  void grantBomb() {
+    bombs++;
+    notifyListeners();
+  }
+
+  void grantShuffle() {
+    shuffles++;
+    notifyListeners();
+  }
+
   /// Call after a rewarded ad for a hint.
   void grantHint() {
     hints++;

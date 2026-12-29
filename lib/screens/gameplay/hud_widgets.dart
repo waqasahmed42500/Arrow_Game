@@ -51,12 +51,6 @@ BoxDecoration _glossy(Color base, {bool circle = false, double radius = 18}) {
   );
 }
 
-BoxDecoration _panel({double radius = 20, double alpha = .85}) => BoxDecoration(
-      color: AppColors.panel.withValues(alpha: alpha),
-      borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: Colors.white24),
-    );
-
 /// Pause button, level title with progress, and the hearts.
 class HudBar extends StatelessWidget {
   const HudBar({
@@ -76,6 +70,16 @@ class HudBar extends StatelessWidget {
   final int maxHearts;
   final VoidCallback onPause;
 
+  static const _ink = Color(0xFF26305C);
+
+  static final _card = BoxDecoration(
+    color: Colors.white.withValues(alpha: .94),
+    borderRadius: BorderRadius.circular(20),
+    boxShadow: const [
+      BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 4)),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -83,59 +87,83 @@ class HudBar extends StatelessWidget {
         PressScale(
           onTap: onPause,
           child: Container(
-            width: 48,
-            height: 48,
+            width: 50,
+            height: 50,
             decoration: _glossy(AppColors.blue, circle: true),
-            child: const Icon(Icons.pause, color: Colors.white),
+            child: const Icon(Icons.pause_rounded, color: Colors.white, size: 30),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: _panel(),
+            height: 58,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: _card,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(fontSize: 18)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(title,
+                            style: const TextStyle(
+                                color: _ink,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.directions_bus_rounded,
+                        color: AppColors.orange, size: 17),
+                    const SizedBox(width: 3),
+                    Text('$busesLeft left',
+                        style: const TextStyle(
+                            color: _ink,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800)),
+                  ],
                 ),
-                Text('$busesLeft buses left',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                const SizedBox(height: 4),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 6,
-                    color: AppColors.gold,
-                    backgroundColor: Colors.white12,
+                const SizedBox(height: 6),
+                // The bar fills smoothly instead of jumping.
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: progress),
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.easeOut,
+                  builder: (_, value, __) => ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: value,
+                      minHeight: 9,
+                      color: AppColors.green,
+                      backgroundColor: const Color(0xFFDDE0F2),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: _panel(),
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          decoration: _card,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               for (var i = 0; i < maxHearts; i++)
+                // A lost heart shrinks and turns grey.
                 AnimatedScale(
-                  scale: i < hearts ? 1 : .8,
-                  duration: const Duration(milliseconds: 200),
+                  scale: i < hearts ? 1 : .75,
+                  duration: const Duration(milliseconds: 450),
+                  curve: Curves.elasticOut,
                   child: Icon(
-                    i < hearts ? Icons.favorite : Icons.favorite_border,
-                    color: i < hearts ? AppColors.red : Colors.white38,
-                    size: 22,
+                    Icons.favorite_rounded,
+                    color: i < hearts ? AppColors.red : const Color(0xFFD3D6E8),
+                    size: 23,
                   ),
                 ),
             ],
@@ -200,7 +228,7 @@ class PowerButton extends StatelessWidget {
                   child: Icon(icon, color: Colors.white, size: 25),
                 ),
                 Positioned(
-                  right: -4,
+                  right: showAd ? -14 : -4,
                   top: -4,
                   child: Container(
                     constraints:
@@ -214,8 +242,19 @@ class PowerButton extends StatelessWidget {
                       border: Border.all(color: Colors.white, width: 1.5),
                     ),
                     child: showAd
-                        ? const Icon(Icons.play_arrow,
-                            size: 14, color: Colors.white)
+                        ? const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.videocam_rounded,
+                                  size: 14, color: Colors.white),
+                              SizedBox(width: 2),
+                              Text('Ad',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w900)),
+                            ],
+                          )
                         : Text('$count',
                             style: const TextStyle(
                                 color: Colors.white,

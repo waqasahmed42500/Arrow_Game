@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,9 +19,11 @@ import '../../services/audio/audio_service.dart';
 import '../../services/progress/progress_service.dart';
 import '../../widgets/animations/confetti_burst.dart';
 import '../../widgets/buttons/glossy_button.dart';
+import '../../widgets/picture_background.dart';
 import 'hud_widgets.dart';
 import 'parking_panel.dart';
 import 'premium_card.dart';
+import 'power_tutorial.dart';
 import '../daily/daily_screen.dart';
 
 Level _generate((int, bool, int) request) => const LevelGenerator()
@@ -193,8 +196,9 @@ class _GameplayScreenState extends State<GameplayScreen>
   Widget build(BuildContext context) {
     final game = _game;
     return Scaffold(
-      body: Container(
+      body: PictureBackground(
         decoration: context.watch<ProgressService>().background,
+        image: 'bg_game',
         child: SafeArea(
           child: game == null
               ? const Center(
@@ -297,7 +301,7 @@ class _GameplayScreenState extends State<GameplayScreen>
                       stay: _bombMode || game.deadEnd,
                     ),
                   ),
-                if (game.status == GameStatus.stuck)
+                if (game.status == GameStatus.stuck && !_bombMode)
                   Positioned.fill(child: _stuckOverlay(game)),
               ],
             ),
@@ -310,14 +314,19 @@ class _GameplayScreenState extends State<GameplayScreen>
                 count: game.hints,
                 color: AppColors.orange,
                 adWhenEmpty: true,
-                onTap: game.hints > 0 ? game.useHint : () => _hintAd(game),
+                onTap: game.hints > 0
+                    ? () => _withTutorial(PowerUp.hint, game.useHint)
+                    : () => _hintAd(game),
               ),
               PowerButton(
                 icon: Icons.undo,
                 label: 'Undo',
                 count: game.undos,
                 color: AppColors.blue,
-                onTap: game.undo,
+                adWhenEmpty: true,
+                onTap: game.undos > 0
+                    ? () => _withTutorial(PowerUp.undo, game.undo)
+                    : () => _powerAd(game.grantUndo),
               ),
               PowerButton(
                 icon: Icons.brightness_7,
@@ -325,20 +334,31 @@ class _GameplayScreenState extends State<GameplayScreen>
                 count: game.bombs,
                 color: AppColors.red,
                 active: _bombMode,
-                onTap: () => setState(() => _bombMode = !_bombMode),
+                adWhenEmpty: true,
+                onTap: game.bombs > 0
+                    ? () => _withTutorial(PowerUp.bomb, () => setState(() => _bombMode = !_bombMode))
+                    : () => _powerAd(game.grantBomb),
               ),
               PowerButton(
                 icon: Icons.shuffle,
                 label: 'Shuffle',
                 count: game.shuffles,
                 color: AppColors.purple,
-                onTap: game.shuffle,
+                adWhenEmpty: true,
+                onTap: game.shuffles > 0
+                    ? () => _withTutorial(PowerUp.shuffle, game.shuffle)
+                    : () => _powerAd(game.grantShuffle),
               ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  /// Shows the how-to popup first, if the player has not seen it yet.
+  Future<void> _withTutorial(PowerUp power, VoidCallback use) async {
+    if (await showPowerTutorialOnce(context, power) && mounted) use();
   }
 
   /// Dims the board and shows a "no moves left" card on top of it.
@@ -348,31 +368,42 @@ class _GameplayScreenState extends State<GameplayScreen>
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 300),
       builder: (_, t, child) => Opacity(opacity: t, child: child),
-      child: ColoredBox(
-        color: Colors.black.withValues(alpha: .5),
-        child: Center(
-          child: PremiumCard(
-            icon: Icons.block,
-            accent: AppColors.red,
-            title: 'NO MOVES LEFT',
-            message: 'Use Undo, Bomb or Shuffle below, or start the level again.',
-            actions: [
-              if (full)
-                PillButton(
-                  large: true,
-                  label: '+1 slot',
-                  icon: Icons.ondemand_video,
-                  color: AppColors.orange,
-                  onTap: () => _slotAd(game),
+      // A rounded frosted pane instead of a flat black box.
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              // Only a light grey tint over the blur.
+              color: Colors.grey.withValues(alpha: .22),
+            ),
+            child: Center(
+                child: PremiumCard(
+                  icon: Icons.block,
+                  accent: AppColors.red,
+                  title: 'NO MOVES LEFT',
+                  message: 'Use Undo, Bomb or Shuffle below, or start the level again.',
+                  actions: [
+                    if (full)
+                      PillButton(
+                        large: true,
+                        label: '+1 slot',
+                        icon: Icons.ondemand_video,
+                        color: AppColors.orange,
+                        onTap: () => _slotAd(game),
+                      ),
+                    PillButton(
+                      large: true,
+                      label: 'Restart',
+                      icon: Icons.refresh,
+                      color: AppColors.blue,
+                      onTap: game.restart,
+                    ),
+                  ],
                 ),
-              PillButton(
-                large: true,
-                label: 'Restart',
-                icon: Icons.refresh,
-                color: AppColors.blue,
-                onTap: game.restart,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -514,6 +545,11 @@ class _GameplayScreenState extends State<GameplayScreen>
 
   Future<void> _slotAd(GameController game) async {
     if (await _watchAd()) game.addSlot();
+  }
+
+  /// Watching the ad adds one use; the player decides when to spend it.
+  Future<void> _powerAd(VoidCallback grant) async {
+    if (await _watchAd()) grant();
   }
 
   Future<void> _hintAd(GameController game) async {
