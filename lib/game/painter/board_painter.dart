@@ -126,8 +126,28 @@ class BoardPainter extends CustomPainter {
       }
       _bus(canvas, a, offset, side);
       if (keys.contains(a.id)) {
-        _icon(canvas, Icons.vpn_key, offset + Offset(side * .2, side * .2),
-            side * .3);
+        // The front is free for the key if this vehicle is also shut.
+        final shut =
+            a.type == ArrowType.locked && board.cleared < a.unlockAfter ||
+                a.type == ArrowType.chain &&
+                    board.arrows.values.any((b) => b.id == a.needsId);
+        final at = _spot(a, offset, side, shut ? 1 : -1);
+        final wanted = shake.isAnimating &&
+            board.arrows.values.any((b) =>
+                b.cell == shakingCell &&
+                b.type == ArrowType.chain &&
+                b.needsId == a.id);
+        final pulse = wanted ? sin(shake.value * pi) : 0.0;
+        canvas.drawCircle(
+            at,
+            side * (.32 + .3 * pulse),
+            Paint()
+              ..color = const Color(0xFFFFE066)
+                  .withValues(alpha: .75 + .25 * pulse)
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, side * .12));
+        if (!_picture(canvas, 'bus_key', at, side * (.56 + .25 * pulse))) {
+          _icon(canvas, Icons.vpn_key, at, side * .3);
+        }
       }
       if (a.cell == hintCell) {
         canvas.drawRRect(
@@ -442,10 +462,41 @@ class BoardPainter extends CustomPainter {
       );
     }
 
+    final locked =
+        a.type == ArrowType.locked && board.cleared < a.unlockAfter;
+    final chained = a.type == ArrowType.chain &&
+        board.arrows.values.any((b) => b.id == a.needsId);
+    if (chained) {
+      // The chain swings like a rope when the bus is tapped.
+      final swing = a.cell == shakingCell && shake.isAnimating
+          ? sin(shake.value * pi * 8) * (1 - shake.value) * .12
+          : 0.0;
+      final middle = _footprint(a, at, side).center;
+      final along =
+          Offset(a.direction.dc.toDouble(), a.direction.dr.toDouble());
+      // Long buses get two bands, a little in from the ends.
+      final bands = a.length == 1
+          ? [middle + Offset(0, side * .18)]
+          : [
+              for (final end in [-1, 1])
+                middle + along * (end * side * (a.length / 2 - .5)),
+            ];
+      for (final band in bands) {
+        _chain(canvas, a, band, side, .12 + swing);
+      }
+    }
+    if (locked) {
+      final spot = _spot(a, at, side, -1);
+      if (!_picture(canvas, 'lock', spot, side * (a.length == 1 ? .46 : .54))) {
+        _icon(canvas, Icons.lock, spot, side * .34);
+      }
+      final badge = spot + Offset(side * .2, -side * .18);
+      canvas.drawCircle(badge, side * .17, Paint()..color = Colors.white);
+      canvas.drawCircle(
+          badge, side * .14, Paint()..color = const Color(0xFFE53935));
+      _text(canvas, '${a.unlockAfter - board.cleared}', badge, side * .22);
+    }
     final icon = switch (a.type) {
-      ArrowType.locked when board.cleared < a.unlockAfter => Icons.lock,
-      ArrowType.chain when board.arrows.values.any((b) => b.id == a.needsId) =>
-        Icons.link,
       ArrowType.ice when a.iced => Icons.ac_unit,
       ArrowType.switcher => Icons.sync,
       ArrowType.bomb => Icons.brightness_7,
@@ -454,10 +505,69 @@ class BoardPainter extends CustomPainter {
     if (icon != null) {
       _icon(canvas, icon, _centre(a, at, side), side * .34);
     }
-    if (a.type == ArrowType.locked && board.cleared < a.unlockAfter) {
-      _text(canvas, '${a.unlockAfter - board.cleared}',
-          _centre(a, at, side) + Offset(0, -side * .28), side * .26);
+  }
+
+  /// A point near the back (-1) or front (1), clear of the roof arrow.
+  Offset _spot(Arrow a, Offset at, double side, int end) => a.length == 1
+      ? _footprint(a, at, side).center + Offset(side * .18, side * .18)
+      : _footprint(a, at, side).center +
+      Offset(a.direction.dc.toDouble(), a.direction.dr.toDouble()) *
+          (end * side * (a.length / 2 - .26));
+
+  /// Draws one of the extra pictures; false if it did not load.
+  bool _picture(Canvas canvas, String name, Offset centre, double width) {
+    final sprite = VehicleSprites.extras[name];
+    if (sprite == null) return false;
+    final (image, source) = sprite;
+    canvas.drawImageRect(
+        image,
+        source,
+        Rect.fromCenter(
+            center: centre,
+            width: width,
+            height: width * source.height / source.width),
+        Paint()..filterQuality = FilterQuality.medium);
+    return true;
+  }
+
+  /// Lays the chain across the vehicle. The picture is cut into thin slices
+  /// placed along a curve, so it bends over the roof.
+  void _chain(Canvas canvas, Arrow a, Offset centre, double side, double sag) {
+    final sprite = VehicleSprites.extras['bus_chain'];
+    if (sprite == null) {
+      _icon(canvas, Icons.link, centre, side * .34);
+      return;
     }
+    final (image, source) = sprite;
+    // Only the clasp and the links beside it, so the chain stays thick.
+    final part = Rect.fromLTRB(source.left + source.width * .34, source.top,
+        source.left + source.width * .66, source.bottom);
+    // A small car is always wrapped level, low on its body.
+    final horizontal = a.length > 1 && a.direction.dc != 0;
+    final width = side * (horizontal ? .76 : .86);
+    final height = width * part.height / part.width;
+    const slices = 14;
+    final paint = Paint()..filterQuality = FilterQuality.medium;
+    canvas.save();
+    canvas.translate(centre.dx, centre.dy);
+    if (horizontal) canvas.rotate(pi / 2);
+    for (var i = 0; i < slices; i++) {
+      final t = (i + .5) / slices * 2 - 1; // -1 at one end, 1 at the other
+      canvas.save();
+      canvas.translate(t * width / 2, side * sag * (t * t - .5));
+      canvas.rotate(atan(4 * side * sag * t / width));
+      canvas.drawImageRect(
+          image,
+          Rect.fromLTWH(part.left + part.width * i / slices, part.top,
+              part.width / slices, part.height),
+          Rect.fromCenter(
+              center: Offset.zero,
+              width: width / slices + 1,
+              height: height),
+          paint);
+      canvas.restore();
+    }
+    canvas.restore();
   }
 
   void _icon(Canvas canvas, IconData icon, Offset centre, double size) =>

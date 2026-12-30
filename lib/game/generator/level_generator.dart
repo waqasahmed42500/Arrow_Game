@@ -188,7 +188,9 @@ class LevelGenerator {
           cell: a.cell,
           direction: a.direction,
           type: type,
-          unlockAfter: type == ArrowType.locked ? 1 + random.nextInt(k) : 0,
+          // At most 5, so a locked vehicle never stays shut for long.
+          unlockAfter:
+              type == ArrowType.locked ? 1 + random.nextInt(min(k, 5)) : 0,
           needsId:
               type == ArrowType.chain ? solution[random.nextInt(k)].id : null,
           iced: type == ArrowType.ice,

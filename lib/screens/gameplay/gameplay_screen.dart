@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:vibration/vibration.dart';
 
 import '../../app/theme.dart';
 import '../../game/controllers/game_controller.dart';
@@ -185,7 +186,12 @@ class _GameplayScreenState extends State<GameplayScreen>
       }
       AudioService.instance.play(Sfx.error);
       if (context.read<ProgressService>().haptics) {
-        HapticFeedback.heavyImpact();
+        if (outcome == MoveOutcome.locked) {
+          // Two firm buzzes for a chained or locked vehicle.
+          Vibration.vibrate(pattern: [0, 90, 70, 140]);
+        } else {
+          HapticFeedback.heavyImpact();
+        }
       }
       setState(() => _shaking = arrow.cell);
       _shake.forward(from: 0);

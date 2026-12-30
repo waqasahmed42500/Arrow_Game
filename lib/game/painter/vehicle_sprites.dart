@@ -12,9 +12,24 @@ import '../models/arrow.dart';
 class VehicleSprites {
   static final Map<String, (ui.Image, ui.Rect)> _images = {};
 
+  /// The lock, key and chain, each with the part of the picture in use.
+  static final Map<String, (ui.Image, ui.Rect)> extras = {};
+
   /// Call once before the game starts. A missing picture is skipped and that
   /// vehicle is drawn by code instead.
   static Future<void> load() async {
+    for (final name in const ['lock', 'bus_key', 'bus_chain']) {
+      try {
+        final data = await rootBundle.load('assets/images/$name.png');
+        final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(),
+            targetWidth: 512);
+        final image = (await codec.getNextFrame()).image;
+        codec.dispose();
+        extras[name] = (image, await _visiblePart(image));
+      } catch (error) {
+        debugPrint('Picture $name not loaded: $error');
+      }
+    }
     for (final kind in const ['car', 'mini', 'bus']) {
       for (final view in const ['side', 'up', 'down']) {
         final name = '${kind}_$view';
