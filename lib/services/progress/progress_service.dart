@@ -28,6 +28,9 @@ class ProgressService extends ChangeNotifier {
   bool music = true;
   bool adsRemoved = false;
 
+  /// The free first visit of the traffic officer has been used.
+  bool policeTried = false;
+
   /// Levels failed in a row, and levels won with every heart in a row.
   int failStreak = 0;
   int flawlessStreak = 0;
@@ -75,6 +78,7 @@ class ProgressService extends ChangeNotifier {
       sound = data['sound'] as bool? ?? true;
       music = data['music'] as bool? ?? true;
       adsRemoved = data['adsRemoved'] as bool? ?? false;
+      policeTried = data['policeTried'] as bool? ?? false;
       failStreak = data['failStreak'] as int? ?? 0;
       flawlessStreak = data['flawlessStreak'] as int? ?? 0;
       AudioService.instance.soundOn = sound;
@@ -102,6 +106,7 @@ class ProgressService extends ChangeNotifier {
         'sound': sound,
         'music': music,
         'adsRemoved': adsRemoved,
+        'policeTried': policeTried,
         'failStreak': failStreak,
         'flawlessStreak': flawlessStreak,
       }),
@@ -208,6 +213,11 @@ class ProgressService extends ChangeNotifier {
 
   void setAdsRemoved(bool value) {
     adsRemoved = value;
+    notifyListeners();
+  }
+
+  void setPoliceTried() {
+    policeTried = true;
     notifyListeners();
   }
 

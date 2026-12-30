@@ -23,6 +23,7 @@ import '../../widgets/buttons/glossy_button.dart';
 import '../../widgets/picture_background.dart';
 import 'hud_widgets.dart';
 import 'parking_panel.dart';
+import 'police_helper.dart';
 import 'premium_card.dart';
 import 'power_tutorial.dart';
 import '../daily/daily_screen.dart';
@@ -57,6 +58,7 @@ class _GameplayScreenState extends State<GameplayScreen>
 
   /// True once a rewarded ad has helped on this level.
   bool _assisted = false;
+  bool _police = false;
   Timer? _alertTimer;
   int _alertId = 0;
   final Map<int, int> _fails = {};
@@ -86,6 +88,7 @@ class _GameplayScreenState extends State<GameplayScreen>
     final eased = _ease;
     _ease = false;
     _assisted = false;
+    _police = false;
     final adjust =
         widget.daily ? 0 : context.read<ProgressService>().paceAdjust;
     final level = await compute(_generate, (_number, eased, adjust));
@@ -292,6 +295,7 @@ class _GameplayScreenState extends State<GameplayScreen>
                 ),
                 // Tips float over the board, so it keeps the whole space.
                 if (_alert &&
+                    !_police &&
                     game.status == GameStatus.playing &&
                     game.ring.isNotEmpty &&
                     !game.parked.contains(null))
@@ -318,6 +322,18 @@ class _GameplayScreenState extends State<GameplayScreen>
                   ),
                 if (game.status == GameStatus.stuck && !_bombMode)
                   Positioned.fill(child: _stuckOverlay(game)),
+                // After the overlay, so he can be tapped when stuck.
+                Positioned(
+                  key: ObjectKey(game),
+                  right: 0,
+                  bottom: 4,
+                  child: PoliceHelper(
+                    game: game,
+                    watchAd: _watchAd,
+                    onShowing: (value) => setState(() => _police = value),
+                    onUsed: () => _assisted = true,
+                  ),
+                ),
               ],
             ),
           ),
@@ -509,7 +525,7 @@ class _GameplayScreenState extends State<GameplayScreen>
   /// Shows the parking-full card for a few seconds.
   void _showAlert() {
     _alertTimer?.cancel();
-    if (_game?.status == GameStatus.playing) {
+    if (_game?.status == GameStatus.playing && !_police) {
       AudioService.instance.speak('parking_full');
     }
     setState(() {

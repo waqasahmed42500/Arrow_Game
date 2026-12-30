@@ -25,18 +25,22 @@ class _Snapshot {
 class GameController extends ChangeNotifier {
   GameController(
     this.initial, {
-    this.ring = const [],
+    List<RingGroup> ring = const [],
     this.slots = 5,
     this.hints = 3,
     this.undos = 3,
     this.bombs = 1,
     this.shuffles = 1,
   })  : _board = initial,
+        ring = List.of(ring),
+        _startRing = ring,
         parked = List<int?>.filled(slots, null, growable: true);
 
   static const maxHearts = 3;
   final BoardState initial;
   final List<RingGroup> ring;
+  final List<RingGroup> _startRing;
+  bool policeUsed = false;
   int slots;
   final GameEngine engine = const GameEngine();
   final List<_Snapshot> _history = [];
@@ -239,6 +243,44 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The officer is offered once a level, when at most one space is free.
+  bool get policeNeeded =>
+      !policeUsed &&
+      ring.isNotEmpty &&
+      (status == GameStatus.playing || status == GameStatus.stuck) &&
+      parked.any((p) => p != null) &&
+      parked.where((p) => p == null).length <= 1;
+
+  /// Every parked bus takes its passengers and leaves. The matching group
+  /// moves to the front of the ring, so no one is left without a bus and the
+  /// level can still be finished.
+  bool callPolice() {
+    // The space left is not checked again: the player may have watched an ad.
+    final allowed =
+        status == GameStatus.playing || status == GameStatus.stuck;
+    if (!allowed || policeUsed || !parked.any((p) => p != null)) return false;
+    var at = consumed;
+    for (var slot = 0; slot < parked.length; slot++) {
+      final color = parked[slot];
+      if (color == null) continue;
+      final i = ring.indexWhere((g) => g.color == color, at);
+      if (i < 0) continue;
+      ring.insert(at, ring.removeAt(i));
+      parked[slot] = null;
+      _events.add(LotEvent.board(color, slot));
+      at++;
+    }
+    consumed = at;
+    policeUsed = true;
+    // Undo must not reach back to the old order of the ring.
+    _history.clear();
+    hintCell = null;
+    status = GameStatus.playing;
+    _refreshStatus();
+    notifyListeners();
+    return true;
+  }
+
   /// Power-up: sends any one bus away, ignoring the road. The parking rules
   /// still apply, so it can rescue a stuck board but never skips the ring.
   bool useBomb(int cell) {
@@ -317,6 +359,8 @@ class GameController extends ChangeNotifier {
 
   void restart() {
     _board = initial;
+    ring.setAll(0, _startRing);
+    policeUsed = false;
     _history.clear();
     hearts = maxHearts;
     moves = 0;
