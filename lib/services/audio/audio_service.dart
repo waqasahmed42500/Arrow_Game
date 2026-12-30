@@ -14,6 +14,8 @@ class AudioService with WidgetsBindingObserver {
   int _next = 0;
   final List<AudioPlayer> _effects = [];
   AudioPlayer? _music;
+  AudioPlayer? _voice;
+  static const _musicVolume = .35;
 
   Future<void> init() async {
     WidgetsBinding.instance.addObserver(this);
@@ -42,6 +44,31 @@ class AudioService with WidgetsBindingObserver {
     }
   }
 
+  /// Plays voice_[name].mp3. Only one person talks at a time, and the music
+  /// is turned down while they do.
+  Future<void> speak(String name) async {
+    if (!soundOn) return;
+    try {
+      var player = _voice;
+      if (player == null) {
+        player = _voice = AudioPlayer();
+        player.onPlayerComplete
+            .listen((_) => _music?.setVolume(_musicVolume));
+      }
+      await player.stop();
+      await _music?.setVolume(.12);
+      await player.play(AssetSource('sounds/voice_$name.mp3'));
+    } catch (error) {
+      _music?.setVolume(_musicVolume);
+      debugPrint('Voice failed: $error');
+    }
+  }
+
+  void hush() {
+    _voice?.stop();
+    _music?.setVolume(_musicVolume);
+  }
+
   void setMusic(bool value) {
     _musicOn = value;
     if (value) {
@@ -58,7 +85,7 @@ class AudioService with WidgetsBindingObserver {
     try {
       final player = _music ??= AudioPlayer();
       await player.setReleaseMode(ReleaseMode.loop);
-      await player.play(AssetSource('sounds/music.wav'), volume: .35);
+      await player.play(AssetSource('sounds/music.wav'), volume: _musicVolume);
     } catch (error) {
       _playing = false;
       debugPrint('Music failed: $error');
@@ -67,6 +94,7 @@ class AudioService with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) hush();
     if (!_playing) return;
     if (state == AppLifecycleState.resumed) {
       _music?.resume();

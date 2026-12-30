@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:math';
 
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../game/controllers/game_controller.dart';
 import '../../game/models/lot_state.dart';
 import '../../game/painter/parking_painter.dart';
+import '../../services/audio/audio_service.dart';
 
 /// Shows the passenger ring and the parking slots. It plays the controller's
 /// events one after another, so the picture follows the rules smoothly.
@@ -30,16 +32,48 @@ class _ParkingPanelState extends State<ParkingPanel>
   int _consumed = 0;
   LotStep? _step;
   bool _running = false;
+  Timer? _talk;
+
+  /// 0: quiet so far, 1: asked where the bus is, 2: told us to hurry.
+  int _said = 0;
 
   @override
   void initState() {
     super.initState();
     widget.game.addListener(_onGame);
+    _talk = Timer.periodic(
+        const Duration(milliseconds: 500), (_) => _speakUp());
+  }
+
+  /// Says the line in the speech bubble, once each time it appears.
+  void _speakUp() {
+    final waited = _patience.elapsed.inSeconds;
+    if (waited < 7) {
+      _said = 0;
+      return;
+    }
+    final stage = waited >= 14 ? 2 : 1;
+    final ring = widget.game.ring;
+    final awake = WidgetsBinding.instance.lifecycleState;
+    if (stage <= _said ||
+        _step != null ||
+        _consumed >= ring.length ||
+        widget.game.status != GameStatus.playing ||
+        (awake != null && awake != AppLifecycleState.resumed) ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return;
+    }
+    _said = stage;
+    const names = ParkingPainter.colourNames;
+    final colour = names[ring[_consumed].color % names.length];
+    AudioService.instance.speak('${stage == 2 ? 'hurry' : 'where'}_$colour');
   }
 
   @override
   void dispose() {
     widget.game.removeListener(_onGame);
+    _talk?.cancel();
+    AudioService.instance.hush();
     _clock.dispose();
     _idle.dispose();
     super.dispose();

@@ -54,8 +54,20 @@ class ParkingPainter extends CustomPainter {
   /// How long the front group has been waiting.
   final Stopwatch patience;
 
-  static const _colourNames = [
+  static const colourNames = [
     'red', 'blue', 'green', 'yellow', 'purple', 'pink', 'teal', 'orange'
+  ];
+
+  /// The bubble shows the same words the voice says, in [colourNames] order.
+  static const _hurryLines = [
+    'Hurry up! We need the red bus!',
+    'Come on! We need the blue bus!',
+    'Hurry up, dear! We need the green bus!',
+    'Please hurry! We want the yellow bus!',
+    "Oh no, we're late! Send the purple bus!",
+    'Hurry, hurry! We need the pink bus!',
+    'Hey! We are still waiting for the teal bus!',
+    'Hurry up! We need the orange bus!',
   ];
 
   /// How many groups are shown on the ring at once.
@@ -235,11 +247,13 @@ class ParkingPainter extends CustomPainter {
         trackW * .46, ink);
     final waited = patience.elapsed.inSeconds;
     if (s == null && waited >= 7 && consumed < ring.length) {
-      final name = _colourNames[ring[consumed].color % _colourNames.length];
+      final name = colourNames[ring[consumed].color % colourNames.length];
       final angry = waited >= 14;
       _bubble(
           canvas,
-          angry ? 'Hurry up! We need the $name bus!' : 'Where is the $name bus?',
+          angry
+              ? _hurryLines[ring[consumed].color % _hurryLines.length]
+              : 'Where is the $name bus?',
           Offset(w / 2, trackW * .76 + (angry ? sin(idle.value * pi * 16) * 2 : 0)),
           trackW * .2,
           BoardPainter.colorOf(ring[consumed].color));

@@ -108,6 +108,15 @@ class _GameplayScreenState extends State<GameplayScreen>
       if (game.status != last) {
         last = game.status;
         if (last == GameStatus.won) AudioService.instance.play(Sfx.win);
+        if (last == GameStatus.won || last == GameStatus.failed) {
+          final line = last == GameStatus.won ? 'win' : 'fail';
+          // After the jingle, so the two don't talk over each other.
+          Future.delayed(const Duration(milliseconds: 900), () {
+            if (mounted && game.status == last) {
+              AudioService.instance.speak(line);
+            }
+          });
+        }
         if (last == GameStatus.failed) {
           AudioService.instance.play(Sfx.fail);
           _fails[number] = (_fails[number] ?? 0) + 1;
@@ -500,6 +509,9 @@ class _GameplayScreenState extends State<GameplayScreen>
   /// Shows the parking-full card for a few seconds.
   void _showAlert() {
     _alertTimer?.cancel();
+    if (_game?.status == GameStatus.playing) {
+      AudioService.instance.speak('parking_full');
+    }
     setState(() {
       _alert = true;
       _alertId++;
