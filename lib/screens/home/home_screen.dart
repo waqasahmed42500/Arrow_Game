@@ -19,6 +19,8 @@ const _tagline = 'Your next move changes everything.';
 /// the world map instead.
 const _playContinuesLevel = true;
 
+const _frame = Color(0xFFF2CF7A);
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -96,11 +98,12 @@ class _HomeScreenState extends State<HomeScreen>
                       constraints: BoxConstraints(
                           minHeight: math.max(0.0, box.maxHeight - 28)),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        mainAxisAlignment: MainAxisAlignment.start,
                         children: [
                           _topBar(progress),
                           const SizedBox(height: 12),
-                          _Enter(delay: 0, child: _hero(logo, compact)),
+                          _Enter(delay: 0, child: _hero((box.maxHeight * .34).clamp(200.0, 320.0).toDouble(),
+                              logo, compact)),
                           const SizedBox(height: 18),
                           _Enter(delay: 150, child: _playRow(progress)),
                           const SizedBox(height: 22),
@@ -137,7 +140,44 @@ class _HomeScreenState extends State<HomeScreen>
 
   // ---- logo, title, slogan -------------------------------------------------
 
-  Widget _hero(double logo, bool compact) {
+  Widget _hero(double height, double logo, bool compact) => Column(
+        children: [
+          AnimatedBuilder(
+            animation: _idle,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(0, math.sin(_idle.value * math.pi * 2) * 6),
+              child: child,
+            ),
+            child: Image.asset(
+              'assets/images/home_hero.png',
+              height: height,
+              fit: BoxFit.contain,
+              semanticLabel: '$_titleTop $_titleBottom',
+              errorBuilder: (_, __, ___) => _fallbackHero(logo, compact),
+            ),
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: CustomPaint(
+              painter: _RibbonPainter(),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 30, vertical: 7),
+                child: Text(
+                  _tagline,
+                  style: TextStyle(
+                    color: Color(0xFF5B3A1A),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+
+  Widget _fallbackHero(double logo, bool compact) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return Column(
       children: [
@@ -201,16 +241,6 @@ class _HomeScreenState extends State<HomeScreen>
             colors: const [Colors.white, Color(0xFFBFE4FF)],
           ),
         ),
-        Text(
-          _tagline,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: .85),
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
-            shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
-          ),
-        ),
       ],
     );
   }
@@ -235,6 +265,7 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _playRow(ProgressService progress) {
     final level = progress.unlocked;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: _PlayButton(
@@ -249,7 +280,8 @@ class _HomeScreenState extends State<HomeScreen>
         _RoundButton(
           icon: Icons.map_rounded,
           tooltip: 'Worlds',
-          size: 74,
+          size: 96,
+          asset: 'home_map',
           color: AppColors.blue,
           onTap: () => _go(AppRoutes.worlds),
         ),
@@ -294,7 +326,7 @@ class _HomeScreenState extends State<HomeScreen>
                 badge: rewardCount),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 2),
         Row(
           children: [
             tile('Themes', 'home_themes', Icons.palette_rounded,
@@ -331,7 +363,7 @@ class _CoinPill extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: .38),
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white24),
+              border: Border.all(color: _frame, width: 2),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -371,7 +403,10 @@ class _RoundButton extends StatefulWidget {
     required this.onTap,
     this.size = 46,
     this.color,
+    this.asset,
   });
+
+  final String? asset;
 
   final IconData icon;
   final String tooltip;
@@ -409,7 +444,7 @@ class _RoundButtonState extends State<_RoundButton> {
                   ? BoxDecoration(
                       shape: BoxShape.circle,
                       color: Colors.black.withValues(alpha: .38),
-                      border: Border.all(color: Colors.white24),
+                      border: Border.all(color: _frame, width: 2),
                     )
                   : BoxDecoration(
                       borderRadius: BorderRadius.circular(22),
@@ -418,15 +453,28 @@ class _RoundButtonState extends State<_RoundButton> {
                         end: Alignment.bottomCenter,
                         colors: [Color.lerp(base, Colors.white, .3)!, base],
                       ),
-                      border: Border.all(color: Colors.white54, width: 2),
+                      border: Border.all(color: _frame, width: 3.5),
                       boxShadow: [
                         BoxShadow(
                             color: Color.lerp(base, Colors.black, .45)!,
                             offset: const Offset(0, 5)),
                       ],
                     ),
-              child: Icon(widget.icon,
-                  color: Colors.white, size: widget.size * .52),
+              child: widget.asset == null
+                  ? Icon(widget.icon,
+                      color: Colors.white, size: widget.size * .52)
+                  : Padding(
+                      padding: EdgeInsets.zero,
+                      // Scaled past the empty edges of the picture.
+                      child: Transform.scale(
+                        scale: 1.2,
+                        child: Image.asset(
+                        'assets/images/${widget.asset}.png',
+                        errorBuilder: (_, __, ___) => Icon(widget.icon,
+                            color: Colors.white, size: widget.size * .52),
+                      ),
+                      ),
+                    ),
             ),
           ),
         ),
@@ -475,8 +523,12 @@ class _PlayButtonState extends State<_PlayButton> {
               scale: 1 + .016 * math.sin(widget.clock.value * math.pi * 4),
               child: child,
             ),
-            child: Container(
-              height: 74,
+            child: Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+            Container(
+              height: 88,
+              margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(26),
                 gradient: LinearGradient(
@@ -484,7 +536,7 @@ class _PlayButtonState extends State<_PlayButton> {
                   end: Alignment.bottomCenter,
                   colors: [Color.lerp(green, Colors.white, .32)!, green],
                 ),
-                border: Border.all(color: Colors.white, width: 3),
+                border: Border.all(color: _frame, width: 4),
                 boxShadow: [
                   BoxShadow(color: dark, offset: const Offset(0, 6)),
                   BoxShadow(
@@ -520,34 +572,20 @@ class _PlayButtonState extends State<_PlayButton> {
                         const Icon(Icons.play_arrow_rounded,
                             color: Colors.white, size: 44),
                         const SizedBox(width: 8),
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        Stack(
                           children: [
-                            const Text(
-                              'PLAY',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 30,
-                                height: 1,
-                                letterSpacing: 3,
-                                fontWeight: FontWeight.w900,
-                                shadows: [
-                                  Shadow(
-                                      color: Colors.black38,
-                                      offset: Offset(0, 2))
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Level ${widget.level}',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: .9),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
+                            _playText(Paint()
+                              ..style = PaintingStyle.stroke
+                              ..strokeWidth = 7
+                              ..strokeJoin = StrokeJoin.round
+                              ..color = const Color(0xFF2E7D12)),
+                            _playText(Paint()
+                              ..style = PaintingStyle.fill
+                              ..color = Colors.white),
+                            _playText(Paint()
+                              ..style = PaintingStyle.stroke
+                              ..strokeWidth = 1.5
+                              ..color = Colors.white),
                           ],
                         ),
                       ],
@@ -556,12 +594,42 @@ class _PlayButtonState extends State<_PlayButton> {
                 ),
               ),
             ),
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 22, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.gold,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: _frame, width: 2),
+              ),
+              child: Text(
+                'LEVEL ${widget.level}',
+                style: const TextStyle(
+                  color: Color(0xFF5B3A1A),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 }
+
+/// One layer of the PLAY lettering.
+Widget _playText(Paint paint) => Text(
+      'PLAY',
+      style: TextStyle(
+        foreground: paint,
+        fontSize: 46,
+        letterSpacing: 3,
+        fontWeight: FontWeight.w900,
+      ),
+    );
 
 /// A menu card with its picture floating above the top edge.
 class _MenuTile extends StatefulWidget {
@@ -600,9 +668,9 @@ class _MenuTileState extends State<_MenuTile> {
   Widget build(BuildContext context) {
     final color = widget.color;
     final dark = Color.lerp(color, Colors.black, .5)!;
-    final picture = widget.compact ? 92.0 : 106.0;
-    final body = widget.compact ? 108.0 : 122.0;
-    final pop = picture * .32;
+    final picture = widget.compact ? 100.0 : 122.0;
+    final body = widget.compact ? 96.0 : 112.0;
+    final pop = widget.compact ? 28.0 : 34.0;
     final dpr = MediaQuery.devicePixelRatioOf(context);
 
     return Semantics(
@@ -633,7 +701,7 @@ class _MenuTileState extends State<_MenuTile> {
                       end: Alignment.bottomCenter,
                       colors: [Color.lerp(color, Colors.white, .2)!, color],
                     ),
-                    border: Border.all(color: Colors.white38, width: 1.5),
+                    border: Border.all(color: _frame, width: 3),
                     boxShadow: [
                       BoxShadow(color: dark, offset: Offset(0, _down ? 1 : 6)),
                       BoxShadow(
@@ -649,7 +717,7 @@ class _MenuTileState extends State<_MenuTile> {
                           top: 0,
                           left: 0,
                           right: 0,
-                          height: 36,
+                          height: 28,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
@@ -666,11 +734,11 @@ class _MenuTileState extends State<_MenuTile> {
                         Align(
                           alignment: Alignment.bottomCenter,
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
+                            padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                widget.title,
+                                widget.title.toUpperCase(),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 16,
@@ -722,8 +790,8 @@ class _MenuTileState extends State<_MenuTile> {
               ),
               if (widget.badge > 0)
                 Positioned(
-                  top: pop * .5,
-                  right: 8,
+                  top: pop - 8,
+                  right: -4,
                   child: AnimatedBuilder(
                     animation: widget.clock,
                     builder: (context, child) => Transform.scale(
@@ -756,6 +824,32 @@ class _MenuTileState extends State<_MenuTile> {
       ),
     );
   }
+}
+
+/// The parchment banner behind the slogan, with a notch at each end.
+class _RibbonPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final path = Path()
+      ..lineTo(w, 0)
+      ..lineTo(w - 12, h / 2)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..lineTo(12, h / 2)
+      ..close();
+    canvas.drawShadow(path, Colors.black, 4, false);
+    canvas.drawPath(path, Paint()..color = const Color(0xFFF6DFAE));
+    canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = const Color(0xFFB98A45));
+  }
+
+  @override
+  bool shouldRepaint(_RibbonPainter old) => false;
 }
 
 /// Text with a gradient fill and a dark outline.
