@@ -256,7 +256,7 @@ class _GameplayScreenState extends State<GameplayScreen>
             maxHearts: GameController.maxHearts,
             onPause: game.togglePause,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 2),
           if (game.ring.isNotEmpty)
             ParkingPanel(key: ObjectKey(game), game: game),
           Expanded(

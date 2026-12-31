@@ -92,12 +92,12 @@ class ParkingPainter extends CustomPainter {
         : 0.0;
 
     // The platform fills the top, the parking lane sits under its road.
-    final ringH = min(w * .363, h * .72);
+    final ringH = min(w * .335, h * .72);
     final laneTop = ringH;
     final laneH = h - laneTop;
     final trackW = laneH;
     final lane = Rect.fromLTRB(w * .02, laneTop, w * .98, h);
-    final roadTop = w * .145, roadBottom = w * .18;
+    final roadTop = w * .133, roadBottom = w * .18;
     final sideW = (lane.width - roadBottom) / 2;
     final leftN = slots ~/ 2;
     final slotW = sideW / max(1, slots - leftN);
@@ -123,7 +123,7 @@ class ParkingPainter extends CustomPainter {
     // Kept inside the panel, so neither side is cut off.
     // The crescent sits low, leaving the hollow above it for the sign.
     final ringRect = Rect.fromLTRB(
-        0, ringH - min(w * 450 / 1536, ringH * .81), w, ringH);
+        0, ringH - min(w * 450 / 1536, ringH * .875), w, ringH);
     final platform = VehicleSprites.extras['ring_platform_half']?.$1;
     if (platform != null) {
       canvas.drawImageRect(
@@ -133,6 +133,11 @@ class ParkingPainter extends CustomPainter {
           ringRect,
           Paint()..filterQuality = FilterQuality.medium);
     }
+
+    // One road from the gate on the platform down to the parking bays. It is
+    // drawn over the road in the picture, and under the people.
+    _road(canvas, w, ringRect.top + ringRect.height * 207 / 450, h, roadTop,
+        roadBottom, laneTop);
 
     Offset onPlatform(Offset p) => Offset(
         ringRect.left + p.dx / 1536 * ringRect.width,
@@ -178,7 +183,7 @@ class ParkingPainter extends CustomPainter {
       final people = <(Offset, double, int)>[];
       for (var i = 0; i < count; i++) {
         var at = feet +
-            Offset((i - (count - 1) / 2) * r * 1.2,
+            Offset((i - (count - 1) / 2) * r * 1.25,
                 -r * 1.25 + (count == 3 && i == 1 ? r * .45 : 0));
         var radius = r;
         if (j == 0 && getInP > 0) {
@@ -213,7 +218,7 @@ class ParkingPainter extends CustomPainter {
       final shake = s == null && waited >= 7
           ? sin(idle.value * pi * 16) * (waited >= 14 ? 4 : 2)
           : 0.0;
-      final middle = Offset(w / 2 + shake, w * .065);
+      final middle = Offset(w / 2 + shake, w * .06);
       final bright = Color.lerp(colour, Colors.white, .2)!;
       final sign = RRect.fromRectAndRadius(
           Rect.fromCenter(center: middle, width: w * .34, height: w * .115),
@@ -261,7 +266,6 @@ class ParkingPainter extends CustomPainter {
       );
     }
 
-    _road(canvas, w, ringH * .99, h, roadTop, roadBottom);
     for (final left in const [true, false]) {
       final area = Rect.fromLTWH(left ? lane.left : lane.right - sideW,
           lane.top + laneH * .06, sideW, laneH * .88);
@@ -350,7 +354,7 @@ class ParkingPainter extends CustomPainter {
 
   /// Narrow at the far end and wide at the near one, with raised kerbs.
   void _road(Canvas canvas, double w, double top, double bottom, double narrow,
-      double wide) {
+      double wide, double arrowTop) {
     final mid = w / 2;
     Path shape(double extra) => Path()
       ..moveTo(mid - narrow / 2 - extra, top)
@@ -376,7 +380,7 @@ class ParkingPainter extends CustomPainter {
       ..strokeWidth = w * .009
       ..color = Colors.white70;
     for (var i = 0; i < 3; i++) {
-      final y = top + (bottom - top) * (.3 + .26 * i);
+      final y = arrowTop + (bottom - arrowTop) * (.12 + .27 * i);
       final half = w * (.02 + .006 * i);
       canvas.drawPath(
           Path()
@@ -417,81 +421,122 @@ class ParkingPainter extends CustomPainter {
   static double _shrink(int length) =>
       const [1.0, .76, .63, .54][length.clamp(1, 4) - 1];
 
-  /// A little rounded person standing at [at]. The shirt and cap show the
-  /// bus colour they are waiting for.
+  /// A round, cartoon passenger: big head, shiny eyes, one of three looks.
   void _person(Canvas canvas, Offset at, double r, Color colour, int mood,
       double beat, int look) {
     final bob = sin(beat * (mood + 1)) * r * (mood == 2 ? .2 : .09);
     final top = at.translate(0, bob);
-    final dark = Color.lerp(colour, Colors.black, .35)!;
-    Paint limb(Color c, double width) => Paint()
+    final dark = Color.lerp(colour, Colors.black, .45)!;
+    const ink = Color(0xFF3A2A35);
+    Paint fill(Color c) => Paint()..color = c;
+    Paint line(Color c, double width) => Paint()
       ..color = c
+      ..style = PaintingStyle.stroke
       ..strokeWidth = r * width
       ..strokeCap = StrokeCap.round;
+    Rect oval(Offset c, double w, double h) =>
+        Rect.fromCenter(center: c, width: r * w, height: r * h);
 
     canvas.drawOval(
-        Rect.fromCenter(
-            center: at.translate(0, r * 1.25), width: r * 1.3, height: r * .4),
-        Paint()..color = Colors.black26);
-    for (final x in const [-.28, .28]) {
-      canvas.drawLine(top + Offset(x * r, r * .55), at + Offset(x * r, r * 1.15),
-          limb(const Color(0xFF37446B), .34));
+        oval(at.translate(0, r * 1.22), 1.5, .4), fill(Colors.black26));
+    for (final x in const [-.27, .27]) {
+      canvas.drawLine(top + Offset(x * r, r * .5),
+          at + Offset(x * r, r * 1.05), line(const Color(0xFF3B4A7A), .34));
+      canvas.drawOval(oval(at + Offset(x * r * 1.15, r * 1.14), .46, .28),
+          fill(ink));
     }
-    // Arms: down when calm, waving when angry.
+
+    // Arms wave when angry; now and then a calm passenger says hello.
     final wave = sin(beat * 4) * r * .2;
     for (final side in const [-1.0, 1.0]) {
+      final hello = mood == 0 && side > 0 && look % 3 == 0;
       final hand = mood == 2
-          ? Offset(side * r, -r * .55 + wave * side)
-          : mood == 1 && side > 0
-              ? Offset(r * .55, -r * .35)
-              : Offset(side * r * .82, r * .5);
-      canvas.drawLine(
-          top + Offset(side * r * .45, 0), top + hand, limb(dark, .28));
-      canvas.drawCircle(top + hand, r * .17, Paint()..color = _skin);
+          ? Offset(side * r * .98, -r * .55 + wave * side)
+          : hello
+              ? Offset(r * .92, -r * .2 + wave * .6)
+              : Offset(side * r * .8, r * .42);
+      final from = top + Offset(side * r * .4, r * .05);
+      canvas.drawLine(from, top + hand, line(dark, .34));
+      canvas.drawLine(from, top + hand, line(colour, .22));
+      canvas.drawCircle(top + hand, r * .18, fill(_skin));
     }
-    final body = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-            center: top.translate(0, r * .22), width: r * 1.15, height: r * .95),
-        Radius.circular(r * .42));
-    canvas.drawRRect(body, Paint()..color = dark);
-    canvas.drawRRect(body.deflate(r * .09), Paint()..color = colour);
 
-    final head = top.translate(0, -r * .72);
-    const hairs = [Color(0xFF4E342E), Color(0xFF212121), Color(0xFFB5651D)];
-    final hair = Paint()..color = hairs[look % hairs.length];
-    canvas.drawCircle(head.translate(0, -r * .1), r * .74, hair);
-    canvas.drawCircle(head.translate(0, r * .06), r * .66, Paint()..color = _skin);
-    // A fringe, with a shine for a rounded, 3D feel.
-    canvas.drawArc(
-        Rect.fromCircle(center: head.translate(0, -r * .04), radius: r * .7),
-        pi * 1.05,
-        pi * .9,
-        false,
-        hair);
-    canvas.drawCircle(head + Offset(-r * .26, -r * .55), r * .11,
-        Paint()..color = Colors.white38);
-    final ink = Paint()..color = const Color(0xFF263238);
-    for (final x in const [-.24, .24]) {
-      canvas.drawCircle(head + Offset(x * r, r * .08), r * .11, ink);
-      canvas.drawCircle(head + Offset(x * r * 1.75, r * .28), r * .12,
-          Paint()..color = const Color(0x55FF5252));
-      if (mood == 2) {
-        canvas.drawLine(head + Offset(x * r * 1.7, -r * .14),
-            head + Offset(x * r * .4, 0), limb(ink.color, .09));
+    final body = RRect.fromRectAndCorners(
+      oval(top.translate(0, r * .24), 1.14, .94),
+      topLeft: Radius.circular(r * .5),
+      topRight: Radius.circular(r * .5),
+      bottomLeft: Radius.circular(r * .24),
+      bottomRight: Radius.circular(r * .24),
+    );
+    canvas.drawRRect(body, fill(colour));
+    canvas.drawRRect(body, line(dark, .11));
+    canvas.drawCircle(
+        top + Offset(-r * .26, r * .14), r * .12, fill(Colors.white38));
+
+    final head = top.translate(0, -r * .74);
+    const hairs = [Color(0xFF6D4030), Color(0xFF2B2230), Color(0xFFC9732B)];
+    final hair = hairs[(look ~/ 3) % hairs.length];
+    final style = look % 3;
+    if (style == 1) {
+      // Two little buns behind the head.
+      for (final x in const [-.68, .68]) {
+        canvas.drawCircle(head + Offset(x * r, -r * .48), r * .32, fill(hair));
       }
     }
-    if (mood == 0) {
-      canvas.drawArc(
-          Rect.fromCircle(center: head.translate(0, r * .24), radius: r * .2),
-          .2,
-          pi - .4,
-          false,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = r * .09
-            ..color = ink.color);
+    canvas.drawCircle(head, r * .8, fill(_skin));
+    canvas.drawCircle(head, r * .8, line(ink, .08));
+
+    final crown = Rect.fromCircle(center: head, radius: r * .84);
+    if (style == 0) {
+      // A cap in the colour of the group.
+      canvas.drawArc(crown, pi, pi, true, fill(colour));
+      canvas.drawArc(crown, pi, pi, true, line(dark, .09));
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(oval(head.translate(0, -r * .04), 1.3, .24),
+              Radius.circular(r * .12)),
+          fill(dark));
     } else {
-      canvas.drawCircle(head + Offset(0, r * .38), r * .12, ink);
+      final fringe = Path()
+        ..addArc(crown, pi * .98, pi * 1.04)
+        ..quadraticBezierTo(head.dx + r * .35, head.dy - r * .62,
+            head.dx - r * .1, head.dy - r * .34)
+        ..quadraticBezierTo(head.dx - r * .5, head.dy - r * .12,
+            head.dx - r * .84, head.dy)
+        ..close();
+      canvas.drawPath(fringe, fill(hair));
+      if (style == 1) {
+        canvas.drawCircle(
+            head + Offset(r * .42, -r * .7), r * .17, fill(colour));
+      }
+    }
+    canvas.drawCircle(
+        head + Offset(-r * .3, -r * .56), r * .12, fill(Colors.white54));
+
+    final blink = mood == 0 && sin(beat * .7) > .97;
+    for (final x in const [-.29, .29]) {
+      final eye = head + Offset(x * r, r * .17);
+      if (blink) {
+        canvas.drawLine(
+            eye.translate(-r * .12, 0), eye.translate(r * .12, 0),
+            line(ink, .09));
+      } else {
+        canvas.drawOval(oval(eye, .26, .34), fill(ink));
+        canvas.drawCircle(
+            eye + Offset(-r * .04, -r * .07), r * .065, fill(Colors.white));
+      }
+      canvas.drawOval(oval(head + Offset(x * r * 1.75, r * .38), .26, .16),
+          fill(const Color(0x66FF5C7A)));
+      if (mood == 2) {
+        canvas.drawLine(head + Offset(x * r * 1.6, -r * .1),
+            head + Offset(x * r * .5, r * .02), line(ink, .09));
+      }
+    }
+    final mouth = head.translate(0, r * .44);
+    if (mood == 0) {
+      canvas.drawArc(oval(mouth.translate(0, -r * .06), .36, .3), .15, pi - .3,
+          false, line(ink, .09));
+    } else {
+      canvas.drawOval(oval(mouth, .2, .24), fill(ink));
     }
   }
 
