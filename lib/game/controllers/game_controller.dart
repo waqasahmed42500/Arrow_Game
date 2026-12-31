@@ -1,3 +1,4 @@
+
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -52,8 +53,8 @@ class GameController extends ChangeNotifier {
 
   BoardState _board;
   List<int?> parked;
-  int consumed = 0;
 
+  int consumed = 0;
   int combo = 0;
   int bestCombo = 0;
   int hearts = maxHearts;
@@ -67,6 +68,19 @@ class GameController extends ChangeNotifier {
   int? hintCell;
   GameStatus status = GameStatus.playing;
 
+  // Adaptive difficulty telemetry.
+  // These counters intentionally survive game.restart().
+  int blockedMoves = 0;
+  int parkingFullEvents = 0;
+  int restartCount = 0;
+
+  int hintsUsed = 0;
+  int undosUsed = 0;
+  int bombsUsed = 0;
+  int shufflesUsed = 0;
+
+  bool officerUsed = false;
+
   BoardState get board => _board;
 
   double get progress =>
@@ -79,21 +93,11 @@ class GameController extends ChangeNotifier {
 
   bool get _hasSlot => parked.contains(null);
 
-  bool get _parkingEmpty => !parked.any((color) => color != null);
+  bool _canLeave(Arrow a) =>
+      ring.isEmpty || a.colorIndex == frontColor || _hasSlot;
 
-  /// Victory requires a cleared board, all passengers boarded and no buses
-  /// left waiting in the parking lot.
-  bool get isVictory =>
-      _board.isCleared &&
-      (ring.isEmpty || consumed == ring.length) &&
-      _parkingEmpty;
+  bool _playable(Arrow a) => a.iced || _canLeave(a);
 
-  bool _canLeave(Arrow arrow) =>
-      ring.isEmpty || arrow.colorIndex == frontColor || _hasSlot;
-
-  bool _playable(Arrow arrow) => arrow.iced || _canLeave(arrow);
-
-  /// True when a complete solution has been proven impossible.
   bool deadEnd = false;
 
   List<int>? _solve(BoardState from, LevelSolver solver) => solver.solve(
@@ -108,12 +112,6 @@ class GameController extends ChangeNotifier {
     deadEnd = false;
 
     if (ring.isEmpty || status != GameStatus.playing) return;
-
-    if (_board.isCleared) {
-      deadEnd = !isVictory;
-      return;
-    }
-
     if (parked.where((p) => p == null).length > 1) return;
 
     final solver = LevelSolver(nodeLimit: 600);
@@ -127,32 +125,35 @@ class GameController extends ChangeNotifier {
   }
 
   MoveOutcome tap(int cell) {
-    if (status != GameStatus.playing) {
-      return MoveOutcome.ignored;
-    }
+    if (status != GameStatus.playing) return MoveOutcome.ignored;
 
     final result = engine.tap(_board, cell);
 
     switch (result.outcome) {
       case MoveOutcome.exited:
         if (!_canLeave(result.arrow!)) {
+          parkingFullEvents++;
+          notifyListeners();
           return MoveOutcome.parkingFull;
         }
         _commit(result.board, left: result.arrow);
-        break;
 
       case MoveOutcome.cracked:
         _commit(result.board);
-        break;
 
       case MoveOutcome.blocked:
+        blockedMoves++;
         hearts--;
         if (hearts <= 0) status = GameStatus.failed;
         notifyListeners();
-        break;
 
       case MoveOutcome.locked:
+        break;
+
       case MoveOutcome.parkingFull:
+        parkingFullEvents++;
+        notifyListeners();
+
       case MoveOutcome.ignored:
         break;
     }
@@ -175,9 +176,7 @@ class GameController extends ChangeNotifier {
     moves++;
     hintCell = null;
 
-    if (left != null) {
-      _settle(left.colorIndex, left.length);
-    }
+    if (left != null) _settle(left.colorIndex, left.length);
 
     _refreshStatus();
     notifyListeners();
@@ -194,28 +193,28 @@ class GameController extends ChangeNotifier {
     } else {
       combo = 0;
       final slot = parked.indexOf(null);
-
-      if (slot < 0) return;
-
       parked[slot] = color;
       parkedLength[slot] = length;
       _events.add(LotEvent.park(color, slot, length));
     }
 
     while (consumed < ring.length) {
-      final wanted = ring[consumed].color;
-      final slot = parked.indexOf(wanted);
+      final want = ring[consumed].color;
+      final slot = parked.indexOf(want);
 
       if (slot < 0) break;
 
-      final parkedBusLength = parkedLength.remove(slot) ?? 1;
       parked[slot] = null;
-
       combo++;
       bestCombo = max(bestCombo, combo);
 
       _events.add(
-        LotEvent.board(wanted, slot, combo, parkedBusLength),
+        LotEvent.board(
+          want,
+          slot,
+          combo,
+          parkedLength[slot] ?? 1,
+        ),
       );
 
       consumed++;
@@ -229,13 +228,11 @@ class GameController extends ChangeNotifier {
       return;
     }
 
-    if (isVictory) {
+    if (_board.isCleared) {
       status = GameStatus.won;
-    } else if (_board.isCleared) {
-      status = GameStatus.stuck;
-    } else if (!engine.validMoves(_board).any(
-      (cell) => _playable(_board.arrows[cell]!),
-    )) {
+    } else if (!engine
+        .validMoves(_board)
+        .any((cell) => _playable(_board.arrows[cell]!))) {
       status = GameStatus.stuck;
     } else {
       status = GameStatus.playing;
@@ -255,9 +252,7 @@ class GameController extends ChangeNotifier {
     final solver = LevelSolver(nodeLimit: 3000);
     final path = _solve(_board, solver);
 
-    if (path != null && path.isNotEmpty) {
-      return path.first;
-    }
+    if (path != null && path.isNotEmpty) return path.first;
 
     if (!solver.gaveUp) {
       deadEnd = true;
@@ -281,6 +276,7 @@ class GameController extends ChangeNotifier {
     }
 
     hints--;
+    hintsUsed++;
     hintCell = pick;
     notifyListeners();
   }
@@ -312,6 +308,7 @@ class GameController extends ChangeNotifier {
     if (!allowed || undos <= 0 || _history.isEmpty) return;
 
     undos--;
+    undosUsed++;
 
     final back = _history.removeLast();
 
@@ -357,21 +354,24 @@ class GameController extends ChangeNotifier {
 
       if (color == null) continue;
 
-      final index = ring.indexWhere((group) => group.color == color, at);
+      final i = ring.indexWhere((g) => g.color == color, at);
 
-      if (index < 0) continue;
+      if (i < 0) continue;
 
-      ring.insert(at, ring.removeAt(index));
-
-      final busLength = parkedLength.remove(slot) ?? 1;
+      ring.insert(at, ring.removeAt(i));
       parked[slot] = null;
 
-      _events.add(LotEvent.board(color, slot, 1, busLength));
+      _events.add(
+        LotEvent.board(color, slot, 1, parkedLength[slot] ?? 1),
+      );
+
       at++;
     }
 
     consumed = at;
     policeUsed = true;
+    officerUsed = true;
+
     _history.clear();
     hintCell = null;
     status = GameStatus.playing;
@@ -388,18 +388,16 @@ class GameController extends ChangeNotifier {
 
     final target = _board.occupant(cell);
 
-    if (!allowed ||
-        bombs <= 0 ||
-        target == null ||
-        !_canLeave(target)) {
+    if (!allowed || bombs <= 0 || target == null || !_canLeave(target)) {
       return false;
     }
 
     bombs--;
+    bombsUsed++;
 
     _commit(
       _board.withArrows(
-        _board.arrows.values.where((arrow) => arrow.cell != target.cell),
+        _board.arrows.values.where((a) => a.cell != target.cell),
       ),
       left: target,
     );
@@ -420,12 +418,11 @@ class GameController extends ChangeNotifier {
 
       if (next == null) continue;
 
-      final solver = LevelSolver(nodeLimit: 800);
-      final solution = _solve(next, solver);
-
-      if (solution == null || solver.gaveUp) continue;
+      if (_solve(next, LevelSolver(nodeLimit: 800)) == null) continue;
 
       shuffles--;
+      shufflesUsed++;
+
       _commit(next);
       return;
     }
@@ -473,10 +470,14 @@ class GameController extends ChangeNotifier {
   }
 
   void restart() {
+    restartCount++;
+
     _board = initial;
     ring.setAll(0, _startRing);
 
     policeUsed = false;
+    officerUsed = false;
+
     _history.clear();
 
     hearts = maxHearts;
@@ -484,17 +485,17 @@ class GameController extends ChangeNotifier {
     consumed = 0;
     combo = 0;
     bestCombo = 0;
+
     deadEnd = false;
 
     parked = List<int?>.filled(slots, null, growable: true);
     parkedLength = {};
-    hintCell = null;
 
+    hintCell = null;
     status = GameStatus.playing;
 
     _events.add(LotEvent.reset(0, List.of(parked)));
 
-    _refreshStatus();
     notifyListeners();
   }
 }
