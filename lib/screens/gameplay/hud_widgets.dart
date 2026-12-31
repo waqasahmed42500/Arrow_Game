@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
+import 'heart_loss_display.dart';
 
 /// Shrinks a little while pressed, then calls [onTap].
 class PressScale extends StatefulWidget {
@@ -277,35 +277,11 @@ class HudBar extends StatelessWidget {
               ),
             ],
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < maxHearts; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 1),
-                  child: AnimatedScale(
-                    scale: i < hearts ? 1 : .78,
-                    duration: const Duration(milliseconds: 350),
-                    curve: Curves.easeOutBack,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      child: Image.asset(
-                        i < hearts
-                            ? 'assets/images/hud_heart.png'
-                            : 'assets/images/hud_heart_empty.png',
-                        key: ValueKey(i < hearts),
-                        width: heartSize,
-                        height: heartSize,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
+          child: HeartLossDisplay(
+  hearts: hearts,
+  maxHearts: maxHearts,
+  heartSize: heartSize,
+),
   }
 }
 
