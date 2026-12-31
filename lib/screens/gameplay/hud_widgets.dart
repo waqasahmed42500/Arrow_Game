@@ -282,6 +282,9 @@ class HudBar extends StatelessWidget {
   maxHearts: maxHearts,
   heartSize: heartSize,
 ),
+),
+      ]
+);
   }
 }
 

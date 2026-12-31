@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 /// Works like [AspectRatio], but leans the board back a little, so it is seen
@@ -12,8 +13,11 @@ class TiltedBoard extends StatelessWidget {
   final double aspectRatio;
   final Widget child;
 
-  /// How far it leans. 0 is flat; more than .25 starts to look odd.
+  /// How far the board leans.
   static const _tilt = .24;
+
+  /// Slightly smaller scale leaves room for the complete outer border.
+  static const _boardScale = .94;
 
   @override
   Widget build(BuildContext context) => AspectRatio(
@@ -23,8 +27,10 @@ class TiltedBoard extends StatelessWidget {
           transform: Matrix4.identity()
             ..setEntry(3, 2, .0009)
             ..rotateX(-_tilt),
-          // The near edge grows a little; this keeps it on the screen.
-          child: Transform.scale(scale: .97, child: child),
+          child: Transform.scale(
+            scale: _boardScale,
+            child: child,
+          ),
         ),
       );
 }
