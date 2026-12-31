@@ -8,8 +8,10 @@ class PictureBackground extends StatelessWidget {
     required this.decoration,
     required this.image,
     required this.child,
+    this.opacity = .7,
   });
 
+  final double opacity;
   final Decoration decoration;
   final String image;
   final Widget child;
@@ -21,7 +23,7 @@ class PictureBackground extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             Opacity(
-              opacity: .7,
+              opacity: opacity,
               child: Image.asset(
                 'assets/images/$image.png',
                 fit: BoxFit.cover,

@@ -77,12 +77,24 @@ class BoardPainter extends CustomPainter {
       for (var cell = 0; cell < board.rows * board.columns; cell++)
         if (!board.holes.contains(cell)) cell,
     ];
-    for (final cell in cells) {
-      canvas.drawRect(
-          (origin(cell) & Size.square(side))
-              .shift(Offset(0, side * .1))
-              .inflate(.5),
-          Paint()..color = const Color(0xFF4F54A3));
+    // A raised rim that follows the level's shape, with a soft shadow. Each
+    // layer is drawn for all cells first, so the pieces join into one outline.
+    for (final (grow, drop, colour) in const [
+      (.26, .24, Color(0x45202250)),
+      (.22, .10, Color(0xFF4F54A3)),
+      (.22, .0, Color(0xFF8A90D6)),
+      (.13, .0, Color(0xFFFFFFFF)),
+    ]) {
+      final paint = Paint()..color = colour;
+      for (final cell in cells) {
+        canvas.drawRRect(
+            RRect.fromRectAndRadius(
+                (origin(cell) & Size.square(side))
+                    .inflate(side * grow)
+                    .shift(Offset(0, side * drop)),
+                Radius.circular(side * .24)),
+            paint);
+      }
     }
     for (final cell in cells) {
       canvas.drawRect((origin(cell) & Size.square(side)).inflate(.5),

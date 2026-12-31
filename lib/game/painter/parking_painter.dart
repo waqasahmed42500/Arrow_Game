@@ -61,27 +61,14 @@ class ParkingPainter extends CustomPainter {
     'red', 'blue', 'green', 'yellow', 'purple', 'pink', 'teal', 'orange'
   ];
 
-  /// The bubble shows the same words the voice says, in [colourNames] order.
-  static const _hurryLines = [
-    'Hurry up! We need the red bus!',
-    'Come on! We need the blue bus!',
-    'Hurry up, dear! We need the green bus!',
-    'Please hurry! We want the yellow bus!',
-    "Oh no, we're late! Send the purple bus!",
-    'Hurry, hurry! We need the pink bus!',
-    'Hey! We are still waiting for the teal bus!',
-    'Hurry up! We need the orange bus!',
-  ];
-
   /// How many groups are shown on the ring at once.
-  static const visible = 11;
+  static const visible = 7;
 
-  /// Where the groups stand on ring_platform.png (1536 x 672), front first,
-  /// running round the loop.
+  /// Where the groups stand on ring_platform_half.png (1536 x 450), front
+  /// first, running round the loop.
   static const _spots = [
-    Offset(768, 522), Offset(565, 500), Offset(370, 466), Offset(200, 392),
-    Offset(128, 278), Offset(285, 140), Offset(1250, 140), Offset(1408, 278),
-    Offset(1336, 392), Offset(1166, 466), Offset(971, 500),
+    Offset(768, 355), Offset(525, 288), Offset(325, 236), Offset(170, 145),
+    Offset(1366, 145), Offset(1211, 236), Offset(1011, 288),
   ];
 
   @override
@@ -105,12 +92,12 @@ class ParkingPainter extends CustomPainter {
         : 0.0;
 
     // The platform fills the top, the parking lane sits under its road.
-    final laneH = h * .23;
+    final ringH = min(w * .363, h * .72);
+    final laneTop = ringH;
+    final laneH = h - laneTop;
     final trackW = laneH;
-    final laneTop = h - laneH;
-    final ringH = laneTop;
     final lane = Rect.fromLTRB(w * .02, laneTop, w * .98, h);
-    final roadTop = w * .14, roadBottom = w * .18;
+    final roadTop = w * .145, roadBottom = w * .18;
     final sideW = (lane.width - roadBottom) / 2;
     final leftN = slots ~/ 2;
     final slotW = sideW / max(1, slots - leftN);
@@ -121,7 +108,7 @@ class ParkingPainter extends CustomPainter {
             : lane.right - sideW + (i - leftN + .5) * slotW,
         lane.center.dy);
     // Where a bus waits for its passengers, at the foot of the ramp.
-    final stop = Offset(w / 2, ringH * .95);
+    final stop = Offset(w / 2, ringH * 1.02);
     // A parked bus first drives to the stop, then its passengers get in.
     final fromSlot = s != null && s.boards && !s.arrives && s.event.slot >= 0;
     final driveP = fromSlot ? (flyP / .45).clamp(0.0, 1.0).toDouble() : 1.0;
@@ -134,8 +121,10 @@ class ParkingPainter extends CustomPainter {
     }
 
     // Kept inside the panel, so neither side is cut off.
-    final ringRect = Rect.fromLTRB(0, 0, w, ringH);
-    final platform = VehicleSprites.extras['ring_platform']?.$1;
+    // The crescent sits low, leaving the hollow above it for the sign.
+    final ringRect = Rect.fromLTRB(
+        0, ringH - min(w * 450 / 1536, ringH * .81), w, ringH);
+    final platform = VehicleSprites.extras['ring_platform_half']?.$1;
     if (platform != null) {
       canvas.drawImageRect(
           platform,
@@ -146,7 +135,8 @@ class ParkingPainter extends CustomPainter {
     }
 
     Offset onPlatform(Offset p) => Offset(
-        ringRect.left + p.dx / 1536 * ringRect.width, p.dy / 672 * ringH);
+        ringRect.left + p.dx / 1536 * ringRect.width,
+        ringRect.top + p.dy / 450 * ringRect.height);
     final n = _spots.length;
     final groups = <(Offset, int, int)>[]; // feet, place in queue, ring index
     for (var j = 0; j <= n; j++) {
@@ -157,7 +147,7 @@ class ParkingPainter extends CustomPainter {
       if (pos > n - .6) continue;
       pos = min(pos, n - 1.0);
       // Behind the building they step straight across.
-      if (pos > 5 && pos < 6) pos = pos.roundToDouble();
+      if (pos > 3 && pos < 4) pos = pos.roundToDouble();
       final a = pos.floor();
       final b = min(a + 1, n - 1);
       groups.add(
@@ -171,7 +161,7 @@ class ParkingPainter extends CustomPainter {
       final group = ring[index];
       final colour = BoardPainter.colorOf(group.color);
       // Smaller at the back than at the front.
-      final r = w * .034 * (.75 + .45 * feet.dy / ringH);
+      final r = w * .035 * (.75 + .45 * feet.dy / ringH);
       final pad =
           Rect.fromCenter(center: feet, width: r * 4.1, height: r * 1.7);
       canvas.drawOval(pad, Paint()..color = colour.withValues(alpha: .45));
@@ -220,10 +210,13 @@ class ParkingPainter extends CustomPainter {
       final name = '${colourNames[id][0].toUpperCase()}'
           '${colourNames[id].substring(1)}';
       // The sign that names the bus wanted next; it stays up all the time.
-      final middle = Offset(w / 2, ringH * .40);
+      final shake = s == null && waited >= 7
+          ? sin(idle.value * pi * 16) * (waited >= 14 ? 4 : 2)
+          : 0.0;
+      final middle = Offset(w / 2 + shake, w * .065);
       final bright = Color.lerp(colour, Colors.white, .2)!;
       final sign = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: middle, width: w * .39, height: w * .12),
+          Rect.fromCenter(center: middle, width: w * .34, height: w * .115),
           Radius.circular(w * .025));
       canvas.drawRRect(
           sign.shift(Offset(0, w * .012)), Paint()..color = Colors.black38);
@@ -245,18 +238,8 @@ class ParkingPainter extends CustomPainter {
           font: Icons.directions_bus_rounded.fontFamily);
       _text(canvas, name, middle.translate(w * .035, w * .022), w * .052,
           bright);
-      if (s == null && waited >= 7) {
-        final angry = waited >= 14;
-        _bubble(
-            canvas,
-            angry ? _hurryLines[id] : 'Where is the ${colourNames[id]} bus?',
-            Offset(w / 2,
-                ringH * .575 + (angry ? sin(idle.value * pi * 16) * 2 : 0)),
-            w * .027,
-            colour);
-      }
-      if (flyP < 1 && waited < 7) {
-        final tip = Offset(w / 2, ringH * .59);
+      if (flyP < 1) {
+        final tip = Offset(w / 2, middle.dy + w * .085);
         canvas.drawPath(
           Path()
             ..moveTo(tip.dx - w * .022, tip.dy - w * .016)
@@ -513,41 +496,6 @@ class ParkingPainter extends CustomPainter {
   }
 
   static const _skin = Color(0xFFFFD2A6);
-
-  void _bubble(
-      Canvas canvas, String value, Offset centre, double size, Color colour) {
-    final text = TextPainter(
-      text: TextSpan(
-        text: value,
-        style: TextStyle(
-            fontSize: size,
-            fontWeight: FontWeight.w900,
-            color: const Color(0xFF26305C)),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final box = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-            center: centre,
-            width: text.width + size * 1.4,
-            height: text.height + size * .5),
-        Radius.circular(size));
-    final tail = Path()
-      ..moveTo(centre.dx - size * .5, box.bottom - 1)
-      ..lineTo(centre.dx, box.bottom + size * .6)
-      ..lineTo(centre.dx + size * .5, box.bottom - 1)
-      ..close();
-    canvas.drawPath(tail, Paint()..color = colour);
-    canvas.drawRRect(box, Paint()..color = Colors.white);
-    canvas.drawRRect(
-        box,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = colour);
-    text.paint(canvas, centre - Offset(text.width / 2, text.height / 2));
-    text.dispose();
-  }
 
   void _text(
       Canvas canvas, String value, Offset centre, double size, Color colour,

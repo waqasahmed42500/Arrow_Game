@@ -18,11 +18,11 @@ class VehicleSprites {
   /// Call once before the game starts. A missing picture is skipped and that
   /// vehicle is drawn by code instead.
   static Future<void> load() async {
-    for (final name in const ['lock', 'bus_key', 'bus_chain', 'ring_platform']) {
+    for (final name in const ['lock', 'bus_key', 'bus_chain', 'ring_platform_half']) {
       try {
         final data = await rootBundle.load('assets/images/$name.png');
         final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(),
-            targetWidth: name == 'ring_platform' ? 1152 : 512);
+            targetWidth: name == 'ring_platform_half' ? 1152 : 512);
         final image = (await codec.getNextFrame()).image;
         codec.dispose();
         extras[name] = (image, await _visiblePart(image));

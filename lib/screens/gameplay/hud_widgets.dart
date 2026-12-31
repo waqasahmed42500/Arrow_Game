@@ -70,11 +70,16 @@ class HudBar extends StatelessWidget {
   final int maxHearts;
   final VoidCallback onPause;
 
-  static const _ink = Color(0xFF26305C);
+  static const _ink = Colors.white;
 
   static final _card = BoxDecoration(
-    color: Colors.white.withValues(alpha: .94),
+    gradient: const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFF55449C), Color(0xFF33256B)],
+    ),
     borderRadius: BorderRadius.circular(20),
+    border: Border.all(color: const Color(0xFFB9AEF0), width: 2),
     boxShadow: const [
       BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 4)),
     ],
@@ -138,7 +143,7 @@ class HudBar extends StatelessWidget {
                       value: value,
                       minHeight: 9,
                       color: AppColors.green,
-                      backgroundColor: const Color(0xFFDDE0F2),
+                      backgroundColor: Colors.white24,
                     ),
                   ),
                 ),
@@ -162,7 +167,7 @@ class HudBar extends StatelessWidget {
                   curve: Curves.elasticOut,
                   child: Icon(
                     Icons.favorite_rounded,
-                    color: i < hearts ? AppColors.red : const Color(0xFFD3D6E8),
+                    color: i < hearts ? AppColors.red : Colors.white24,
                     size: 23,
                   ),
                 ),

@@ -217,6 +217,7 @@ class _GameplayScreenState extends State<GameplayScreen>
       body: PictureBackground(
         decoration: context.watch<ProgressService>().background,
         image: 'bg_game',
+        opacity: .9,
         child: SafeArea(
           child: game == null
               ? const Center(
@@ -264,7 +265,10 @@ class _GameplayScreenState extends State<GameplayScreen>
                 Positioned.fill(
                   child: InteractiveViewer(
                     maxScale: 2.5,
-                    child: Center(
+                    // Space around the board for its rim and shadow.
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
+                      alignment: Alignment.center,
                       child: AspectRatio(
                         aspectRatio: board.columns / board.rows,
                         child: LayoutBuilder(
