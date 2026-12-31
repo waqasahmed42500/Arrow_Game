@@ -33,7 +33,7 @@ class GameController extends ChangeNotifier {
     this.shuffles = 1,
   })  : _board = initial,
         ring = List.of(ring),
-        _startRing = ring,
+        _startRing = List.of(ring),
         parked = List<int?>.filled(slots, null, growable: true);
 
   static const maxHearts = 3;
@@ -67,6 +67,19 @@ class GameController extends ChangeNotifier {
 
   int? hintCell;
   GameStatus status = GameStatus.playing;
+
+  // Performance metrics. These deliberately survive restart().
+  int failedAttempts = 0;
+  int restartCount = 0;
+  int blockedMoves = 0;
+  int parkingFullEvents = 0;
+  int hintsUsed = 0;
+  int undosUsed = 0;
+  int bombsUsed = 0;
+  int shufflesUsed = 0;
+
+  /// Compatibility name for the performance record.
+  bool get officerUsed => policeUsed;
 
   BoardState get board => _board;
 
@@ -109,8 +122,6 @@ class GameController extends ChangeNotifier {
 
     if (ring.isEmpty || status != GameStatus.playing) return;
 
-    // If the board is empty but passengers or parked buses remain,
-    // there is no vehicle left to complete the level.
     if (_board.isCleared) {
       deadEnd = !isVictory;
       return;
@@ -133,11 +144,14 @@ class GameController extends ChangeNotifier {
       return MoveOutcome.ignored;
     }
 
+    final previousStatus = status;
     final result = engine.tap(_board, cell);
 
     switch (result.outcome) {
       case MoveOutcome.exited:
         if (!_canLeave(result.arrow!)) {
+          parkingFullEvents++;
+          notifyListeners();
           return MoveOutcome.parkingFull;
         }
         _commit(result.board, left: result.arrow);
@@ -146,12 +160,27 @@ class GameController extends ChangeNotifier {
         _commit(result.board);
 
       case MoveOutcome.blocked:
+        blockedMoves++;
         hearts--;
-        if (hearts <= 0) status = GameStatus.failed;
+
+        if (hearts <= 0) {
+          status = GameStatus.failed;
+        }
+
+        if (previousStatus != GameStatus.failed &&
+            status == GameStatus.failed) {
+          failedAttempts++;
+        }
+
         notifyListeners();
 
       case MoveOutcome.locked:
+        break;
+
       case MoveOutcome.parkingFull:
+        parkingFullEvents++;
+        notifyListeners();
+
       case MoveOutcome.ignored:
         break;
     }
@@ -194,8 +223,6 @@ class GameController extends ChangeNotifier {
       combo = 0;
       final slot = parked.indexOf(null);
 
-      // _canLeave prevents this case. Keep the guard to protect the
-      // controller if this method is ever called from another action.
       if (slot < 0) return;
 
       parked[slot] = color;
@@ -203,7 +230,6 @@ class GameController extends ChangeNotifier {
       _events.add(LotEvent.park(color, slot, length));
     }
 
-    // Parked buses board automatically when their colour reaches the front.
     while (consumed < ring.length) {
       final wanted = ring[consumed].color;
       final slot = parked.indexOf(wanted);
@@ -231,8 +257,6 @@ class GameController extends ChangeNotifier {
     if (isVictory) {
       status = GameStatus.won;
     } else if (_board.isCleared) {
-      // No vehicles remain, but the passenger/parking requirements
-      // are incomplete. This is not a victory.
       status = GameStatus.stuck;
     } else if (!engine.validMoves(_board).any(
       (cell) => _playable(_board.arrows[cell]!),
@@ -282,6 +306,7 @@ class GameController extends ChangeNotifier {
     }
 
     hints--;
+    hintsUsed++;
     hintCell = pick;
     notifyListeners();
   }
@@ -313,6 +338,7 @@ class GameController extends ChangeNotifier {
     if (!allowed || undos <= 0 || _history.isEmpty) return;
 
     undos--;
+    undosUsed++;
 
     final back = _history.removeLast();
 
@@ -364,12 +390,10 @@ class GameController extends ChangeNotifier {
 
       ring.insert(at, ring.removeAt(index));
 
+      final length = parkedLength.remove(slot) ?? 1;
       parked[slot] = null;
-      parkedLength.remove(slot);
 
-      _events.add(
-        LotEvent.board(color, slot, 1, parkedLength[slot] ?? 1),
-      );
+      _events.add(LotEvent.board(color, slot, 1, length));
 
       at++;
     }
@@ -377,7 +401,6 @@ class GameController extends ChangeNotifier {
     consumed = at;
     policeUsed = true;
 
-    // Undo must not restore the old passenger order.
     _history.clear();
 
     hintCell = null;
@@ -403,6 +426,7 @@ class GameController extends ChangeNotifier {
     }
 
     bombs--;
+    bombsUsed++;
 
     _commit(
       _board.withArrows(
@@ -433,6 +457,7 @@ class GameController extends ChangeNotifier {
       if (solution == null || solver.gaveUp) continue;
 
       shuffles--;
+      shufflesUsed++;
       _commit(next);
       return;
     }
@@ -480,6 +505,8 @@ class GameController extends ChangeNotifier {
   }
 
   void restart() {
+    restartCount++;
+
     _board = initial;
     ring.setAll(0, _startRing);
 
@@ -505,3 +532,4 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 }
+ikm 
