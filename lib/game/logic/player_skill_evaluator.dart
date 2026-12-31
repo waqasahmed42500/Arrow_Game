@@ -17,14 +17,8 @@ class SkillEvaluation {
   });
 
   final PlayerSkill skill;
-
-  /// Performance score from 0 to 100.
   final double score;
-
-  /// Applied to the existing DifficultyDirector pace.
-  /// Negative = easier, positive = harder.
   final int paceAdjustment;
-
   final int levelsEvaluated;
 }
 
@@ -34,16 +28,21 @@ class PlayerSkillEvaluator {
   static const int evaluationWindow = 5;
   static const int minimumSamples = 3;
 
-  /// Evaluates recent performance. Newer levels receive greater weight.
+  /// Evaluates the latest completed levels.
+  /// History must be ordered oldest to newest.
   SkillEvaluation evaluate(List<LevelPerformance> history) {
-    final recent = history.length <= evaluationWindow
-        ? history
-        : history.sublist(history.length - evaluationWindow);
+    final completed = history
+        .where((level) => level.completed)
+        .toList(growable: false);
+
+    final recent = completed.length <= evaluationWindow
+        ? completed
+        : completed.sublist(completed.length - evaluationWindow);
 
     if (recent.length < minimumSamples) {
       return SkillEvaluation(
         skill: PlayerSkill.learning,
-        score: 60,
+        score: 60.0,
         paceAdjustment: 0,
         levelsEvaluated: recent.length,
       );
@@ -54,11 +53,14 @@ class PlayerSkillEvaluator {
 
     for (var i = 0; i < recent.length; i++) {
       final weight = (i + 1).toDouble();
+
       weightedTotal += _scoreLevel(recent[i]) * weight;
       totalWeight += weight;
     }
 
-    final score = (weightedTotal / totalWeight).clamp(0.0, 100.0);
+    final score = (weightedTotal / totalWeight)
+        .clamp(0.0, 100.0)
+        .toDouble();
 
     final PlayerSkill skill;
     final int adjustment;
@@ -88,9 +90,7 @@ class PlayerSkillEvaluator {
   double _scoreLevel(LevelPerformance p) {
     var score = 72.0;
 
-    if (!p.completed) {
-      score -= 32;
-    } else {
+    if (p.completed) {
       score += 12;
 
       if (p.heartsRemaining >= 3) {
@@ -100,19 +100,21 @@ class PlayerSkillEvaluator {
       } else if (p.heartsRemaining == 0) {
         score -= 12;
       }
+    } else {
+      score -= 32;
     }
 
-    // Repeated attempts are a stronger struggle signal than one failure.
-    score -= (p.attempts - 1).clamp(0, 5) * 7.0;
+    // Failed attempts before eventual completion.
+    score -= p.failedAttempts.clamp(0, 5) * 7.0;
+
+    // Repeated restarts are a strong struggle signal.
     score -= p.restarts.clamp(0, 4) * 5.0;
 
-    // Blocked moves indicate difficulty understanding the board.
+    // Blocked moves and parking congestion.
     score -= p.blockedMoves.clamp(0, 12) * 1.5;
-
-    // Parking congestion is an important signal in this game.
     score -= p.parkingFullEvents.clamp(0, 5) * 3.0;
 
-    // Compare time with the expected time for this level.
+    // Compare actual duration with estimated level duration.
     final expected = p.expectedDurationSeconds.clamp(30, 3600);
     final actual = p.durationSeconds.clamp(1, 7200);
     final ratio = actual / expected;
@@ -129,15 +131,25 @@ class PlayerSkillEvaluator {
       }
     }
 
-    // Power-ups are not automatically treated as poor performance.
-    // They only cause a small reduction when several are needed together.
-    final assistance = p.totalPowerUpsUsed + (p.officerUsed ? 1 : 0);
+    // Power-ups are not proof of low skill.
+    // Only a high combined usage causes a small penalty.
+    final assistance = p.hintsUsed +
+        p.undosUsed +
+        p.bombsUsed +
+        p.shufflesUsed +
+        (p.trafficOfficerUsed ? 1 : 0);
+
     if (assistance >= 5) {
       score -= 5;
     } else if (assistance >= 3) {
       score -= 2;
     }
 
-    return score.clamp(0.0, 100.0);
+    // Ad-assisted completion is not treated as normal skill evidence.
+    if (p.assisted) {
+      score -= 2;
+    }
+
+    return score.clamp(0.0, 100.0).toDouble();
   }
 }
