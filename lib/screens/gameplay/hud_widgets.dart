@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
@@ -29,7 +30,7 @@ class _PressScaleState extends State<PressScale> {
         onTap: widget.onTap,
         child: AnimatedScale(
           scale: _down ? .92 : 1,
-          duration: const Duration(milliseconds: 90),
+          duration: const Duration(milliseconds: 100),
           child: widget.child,
         ),
       );
@@ -38,6 +39,7 @@ class _PressScaleState extends State<PressScale> {
 BoxDecoration _glossy(Color base, {bool circle = false, double radius = 18}) {
   final dark = Color.lerp(base, Colors.black, .4)!;
   final light = Color.lerp(base, Colors.white, .35)!;
+
   return BoxDecoration(
     shape: circle ? BoxShape.circle : BoxShape.rectangle,
     borderRadius: circle ? null : BorderRadius.circular(radius),
@@ -47,11 +49,13 @@ BoxDecoration _glossy(Color base, {bool circle = false, double radius = 18}) {
       colors: [light, base],
     ),
     border: Border.all(color: Colors.white, width: 2),
-    boxShadow: [BoxShadow(color: dark, offset: const Offset(0, 4))],
+    boxShadow: [
+      BoxShadow(color: dark, offset: const Offset(0, 4)),
+    ],
   );
 }
 
-/// Pause button, level title with progress, and the hearts.
+/// Compact premium HUD: pause, level, bus count, progress and hearts.
 class HudBar extends StatelessWidget {
   const HudBar({
     super.key,
@@ -70,108 +74,230 @@ class HudBar extends StatelessWidget {
   final int maxHearts;
   final VoidCallback onPause;
 
-  static const _ink = Colors.white;
+  static const _white = Colors.white;
 
-  static final _card = BoxDecoration(
-    gradient: const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [Color(0xFF55449C), Color(0xFF33256B)],
-    ),
-    borderRadius: BorderRadius.circular(20),
-    border: Border.all(color: const Color(0xFFB9AEF0), width: 2),
-    boxShadow: const [
-      BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 4)),
+  static const _panelGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color(0xFF493987),
+      Color(0xFF292052),
     ],
   );
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final compact = screenWidth < 360;
+
+    final pauseSize = compact ? 42.0 : 46.0;
+    final heartSize = compact ? 19.0 : 21.0;
+
     return Row(
       children: [
+        // Pause control.
         PressScale(
           onTap: onPause,
           child: Container(
-            width: 50,
-            height: 50,
-            decoration: _glossy(AppColors.blue, circle: true),
-            child: const Icon(Icons.pause_rounded, color: Colors.white, size: 30),
+            width: pauseSize,
+            height: pauseSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFF55B9FF),
+                  Color(0xFF1767D5),
+                ],
+              ),
+              border: Border.all(
+                color: Colors.white,
+                width: 2,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x44000000),
+                  blurRadius: 7,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.pause_rounded,
+              color: Colors.white,
+              size: 27,
+            ),
           ),
         ),
-        const SizedBox(width: 8),
+
+        SizedBox(width: compact ? 6 : 8),
+
+        // Main level and progress panel.
         Expanded(
           child: Container(
-            height: 58,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: _card,
+            height: 54,
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 9 : 12,
+              vertical: 7,
+            ),
+            decoration: BoxDecoration(
+              gradient: _panelGradient,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: const Color(0xFFBDB0FF),
+                width: 1.5,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x44000000),
+                  blurRadius: 9,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Row(
                   children: [
                     Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(title,
-                            style: const TextStyle(
-                                color: _ink,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900)),
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _white,
+                          fontSize: compact ? 13 : 15,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: .65,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.directions_bus_rounded,
-                        color: AppColors.orange, size: 17),
-                    const SizedBox(width: 3),
-                    Text('$busesLeft left',
-                        style: const TextStyle(
-                            color: _ink,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800)),
+                    const SizedBox(width: 5),
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 5 : 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.directions_bus_rounded,
+                            color: AppColors.gold,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 3),
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            child: Text(
+                              '$busesLeft left',
+                              key: ValueKey(busesLeft),
+                              style: const TextStyle(
+                                color: _white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                // The bar fills smoothly instead of jumping.
+
+                // Smooth level progress.
                 TweenAnimationBuilder<double>(
-                  tween: Tween(end: progress),
-                  duration: const Duration(milliseconds: 400),
-                  curve: Curves.easeOut,
-                  builder: (_, value, __) => ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: value,
-                      minHeight: 9,
-                      color: AppColors.green,
-                      backgroundColor: Colors.white24,
-                    ),
+                  tween: Tween(
+                    begin: 0,
+                    end: progress.clamp(0.0, 1.0),
                   ),
+                  duration: const Duration(milliseconds: 450),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, child) {
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Stack(
+                        children: [
+                          Container(
+                            height: 6,
+                            width: double.infinity,
+                            color: Colors.white.withValues(alpha: .16),
+                          ),
+                          FractionallySizedBox(
+                            widthFactor: value,
+                            child: Container(
+                              height: 6,
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(0xFF8AF56A),
+                                    Color(0xFF35C95A),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(width: 8),
+
+        SizedBox(width: compact ? 6 : 8),
+
+        // Health / hearts panel.
         Container(
-          height: 50,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
-          decoration: _card,
+          height: pauseSize,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 5 : 7,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFF38234F).withValues(alpha: .94),
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(
+              color: const Color(0xFFFFA0B0).withValues(alpha: .8),
+              width: 1.3,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x44000000),
+                blurRadius: 7,
+                offset: Offset(0, 3),
+              ),
+            ],
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               for (var i = 0; i < maxHearts; i++)
-                // A lost heart shrinks and turns grey.
-                AnimatedScale(
-                  scale: i < hearts ? 1 : .75,
-                  duration: const Duration(milliseconds: 450),
-                  curve: Curves.elasticOut,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 1),
-                    child: Image.asset(
-                      i < hearts
-                          ? 'assets/images/hud_heart.png'
-                          : 'assets/images/hud_heart_empty.png',
-                      width: 25,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1),
+                  child: AnimatedScale(
+                    scale: i < hearts ? 1 : .78,
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeOutBack,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: Image.asset(
+                        i < hearts
+                            ? 'assets/images/hud_heart.png'
+                            : 'assets/images/hud_heart_empty.png',
+                        key: ValueKey(i < hearts),
+                        width: heartSize,
+                        height: heartSize,
+                        fit: BoxFit.contain,
+                      ),
                     ),
                   ),
                 ),
@@ -201,17 +327,14 @@ class PowerButton extends StatelessWidget {
   final int count;
   final VoidCallback onTap;
   final Color color;
-
-  /// Highlights the button while its mode is switched on.
   final bool active;
-
-  /// With no uses left, the button offers a rewarded ad instead.
   final bool adWhenEmpty;
 
   @override
   Widget build(BuildContext context) {
     final enabled = count > 0 || adWhenEmpty;
     final showAd = count == 0 && adWhenEmpty;
+
     return Opacity(
       opacity: enabled ? 1 : .45,
       child: PressScale(
@@ -222,7 +345,6 @@ class PowerButton extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                // The picture button, with a glow while its mode is on.
                 Container(
                   width: 60,
                   height: 60,
@@ -231,9 +353,10 @@ class PowerButton extends StatelessWidget {
                     boxShadow: [
                       if (active)
                         const BoxShadow(
-                            color: Colors.white,
-                            blurRadius: 16,
-                            spreadRadius: 3),
+                          color: Colors.white,
+                          blurRadius: 16,
+                          spreadRadius: 3,
+                        ),
                     ],
                   ),
                   child: Image.asset(
@@ -248,13 +371,14 @@ class PowerButton extends StatelessWidget {
                   right: showAd ? -14 : -4,
                   top: -4,
                   child: Container(
-                    constraints:
-                        const BoxConstraints(minWidth: 22, minHeight: 22),
+                    constraints: const BoxConstraints(
+                      minWidth: 22,
+                      minHeight: 22,
+                    ),
                     padding: const EdgeInsets.symmetric(horizontal: 5),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: showAd ? AppColors.green : AppColors.red,
-                      shape: BoxShape.rectangle,
                       borderRadius: BorderRadius.circular(11),
                       border: Border.all(color: Colors.white, width: 1.5),
                     ),
@@ -262,32 +386,44 @@ class PowerButton extends StatelessWidget {
                         ? const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.videocam_rounded,
-                                  size: 14, color: Colors.white),
+                              Icon(
+                                Icons.videocam_rounded,
+                                size: 14,
+                                color: Colors.white,
+                              ),
                               SizedBox(width: 2),
-                              Text('Ad',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w900)),
+                              Text(
+                                'Ad',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
                             ],
                           )
-                        : Text('$count',
+                        : Text(
+                            '$count',
                             style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900)),
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 4),
-            Text(label,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    shadows: [Shadow(blurRadius: 4)])),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                shadows: [Shadow(blurRadius: 4)],
+              ),
+            ),
           ],
         ),
       ),
@@ -332,8 +468,6 @@ class PillButton extends StatelessWidget {
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
-
-  /// A roomier button for dialogs.
   final bool large;
 
   @override
@@ -341,25 +475,34 @@ class PillButton extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: EdgeInsets.symmetric(
-              horizontal: large ? 22 : 14, vertical: large ? 13 : 9),
+            horizontal: large ? 22 : 14,
+            vertical: large ? 13 : 9,
+          ),
           decoration: _glossy(color, radius: 20),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: Colors.white, size: large ? 22 : 18),
+              Icon(
+                icon,
+                color: Colors.white,
+                size: large ? 22 : 18,
+              ),
               const SizedBox(width: 6),
-              Text(label,
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: large ? 16 : 14,
-                      fontWeight: FontWeight.w800)),
+              Text(
+                label,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: large ? 16 : 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ],
           ),
         ),
       );
 }
 
-/// One line of teaching or tips under the board. Empty text shows nothing.
+/// One line of teaching or tips under the board.
 class HintLine extends StatelessWidget {
   const HintLine({super.key, required this.text});
 
@@ -372,8 +515,10 @@ class HintLine extends StatelessWidget {
             ? const SizedBox(width: double.infinity)
             : Container(
                 margin: const EdgeInsets.only(top: 8),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: .25),
                   borderRadius: BorderRadius.circular(16),
@@ -381,14 +526,21 @@ class HintLine extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.tips_and_updates,
-                        size: 16, color: AppColors.gold),
+                    const Icon(
+                      Icons.tips_and_updates,
+                      size: 16,
+                      color: AppColors.gold,
+                    ),
                     const SizedBox(width: 8),
                     Flexible(
-                      child: Text(text,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              color: Colors.white, fontSize: 13)),
+                      child: Text(
+                        text,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
+                      ),
                     ),
                   ],
                 ),
