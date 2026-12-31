@@ -1,30 +1,40 @@
+
 import '../logic/game_engine.dart';
 import '../models/arrow.dart';
 import '../models/board_state.dart';
 import '../models/lot_state.dart';
 
-/// Searches for a complete level victory using the same board rules as play.
-/// A cleared road alone is not enough: every passenger must board and every
-/// parked bus must leave the lot.
+/// Searches for a complete victory under the real board and parking rules.
+///
+/// A successful result must:
+/// - Clear every vehicle from the board.
+/// - Consume every passenger group in ring order.
+/// - Leave no parked buses behind.
 class LevelSolver {
   LevelSolver({this.nodeLimit = 5000});
 
   final int nodeLimit;
+
   static const _engine = GameEngine();
 
   final Set<String> _dead = {};
+
   List<RingGroup> _ring = const [];
+
   int _nodes = 0;
 
-  /// True when the search exceeded its budget. A null result in this case
-  /// means "not proven", never "unsolvable".
+  /// True when the search exceeded its allowed node budget.
+  ///
+  /// A null solution with gaveUp == true is inconclusive, not proof
+  /// that the level is impossible.
   bool get gaveUp => _nodes > nodeLimit;
 
-  /// Returns the tap sequence for a complete victory, or null if none was
-  /// found within the search budget.
+  /// Returns the sequence of vehicle head cells to tap.
   ///
-  /// [waiting] contains the colours already parked. Repeated colours are
-  /// intentionally retained because they represent separate buses.
+  /// [waiting] contains the colours currently occupying parking slots.
+  /// [consumed] is the number of passenger groups already boarded.
+  ///
+  /// When no ring is supplied, only board clearance is required.
   List<int>? solve(
     BoardState board, {
     List<RingGroup> ring = const [],
@@ -36,14 +46,33 @@ class LevelSolver {
     _nodes = 0;
     _ring = ring;
 
-    if (consumed < 0 || consumed > ring.length || waiting.length > slots) {
+    if (nodeLimit <= 0 || consumed < 0 || slots < 0) {
+      return null;
+    }
+
+    if (consumed > ring.length) {
+      return null;
+    }
+
+    if (waiting.length > slots) {
+      return null;
+    }
+
+    if (ring.isEmpty && waiting.isNotEmpty) {
       return null;
     }
 
     final path = <int>[];
-    return _search(board, consumed, List.of(waiting), slots, path)
-        ? List<int>.unmodifiable(path)
-        : null;
+
+    final success = _search(
+      board,
+      consumed,
+      List<int>.of(waiting),
+      slots,
+      path,
+    );
+
+    return success ? List<int>.unmodifiable(path) : null;
   }
 
   bool _isComplete(
@@ -52,32 +81,12 @@ class LevelSolver {
     List<int> waiting,
   ) {
     if (!board.isCleared) return false;
-    if (_ring.isEmpty) return waiting.isEmpty;
+
+    if (_ring.isEmpty) {
+      return waiting.isEmpty;
+    }
+
     return consumed == _ring.length && waiting.isEmpty;
-  }
-
-  String _stateKey(
-    BoardState board,
-    int consumed,
-    List<int> waiting,
-  ) {
-    final parked = [...waiting]..sort();
-    final vehicles = [
-      for (final a in board.arrows.values)
-        [
-          a.id,
-          a.cell,
-          a.direction.index,
-          a.type.index,
-          a.unlockAfter,
-          a.needsId ?? -1,
-          a.iced ? 1 : 0,
-          a.colorIndex,
-          a.length,
-        ].join('.')
-    ]..sort();
-
-    return '\${consumed}|\${parked.join(',')}|\${vehicles.join(';')}';
   }
 
   bool _search(
@@ -87,54 +96,62 @@ class LevelSolver {
     int slots,
     List<int> path,
   ) {
-    if (_isComplete(board, consumed, waiting)) return true;
-    if (board.isCleared) return false;
+    if (_isComplete(board, consumed, waiting)) {
+      return true;
+    }
 
-    _nodes++;
-    if (_nodes > nodeLimit) return false;
+    if (++_nodes > nodeLimit) {
+      return false;
+    }
 
-    final key = _stateKey(board, consumed, waiting);
-    if (_dead.contains(key)) return false;
+    final key = _stateKey(
+      board,
+      consumed,
+      waiting,
+      slots,
+    );
 
-    final moves = _engine.validMoves(board);
+    if (_dead.contains(key)) {
+      return false;
+    }
+
+    var moves = _engine.validMoves(board);
+
     if (moves.isEmpty) {
       _dead.add(key);
       return false;
     }
 
-    // Cracking ice is a required, non-destructive action. Prioritize it so
-    // the search explores the exact two-tap behaviour used by the controller.
-    // Explore every legal move. Ice taps are prioritized, not forced:
-    // another exit may rotate a switcher or bomb neighbour and change the
-    // eventual solution, so pruning non-ice moves would be unsound.
-    moves.sort((a, b) {
-      final aIced = board.arrows[a]!.iced;
-      final bIced = board.arrows[b]!.iced;
-      if (aIced == bIced) return 0;
-      return aIced ? -1 : 1;
-    });
+    // Cracking ice does not move a bus or affect passenger boarding.
+    // Prioritize it because it can unlock a future exit.
+    final icedMoves = moves.where(
+      (cell) => board.arrows[cell]!.iced,
+    );
 
-    if (_ring.isNotEmpty) {
-      int priority(int cell) {
-        final color = board.arrows[cell]!.colorIndex;
-        final index = _ring.indexWhere(
-          (group) => group.color == color,
+    if (icedMoves.isNotEmpty) {
+      moves = icedMoves.toList();
+    } else if (_ring.isNotEmpty) {
+      // Prefer buses that can serve the next passenger groups.
+      moves.sort((a, b) {
+        final aPriority = _ringDistance(
+          board.arrows[a]!.colorIndex,
           consumed,
         );
-        return index < 0 ? _ring.length : index - consumed;
-      }
 
-      final priorities = {for (final cell in moves) cell: priority(cell)};
-      moves.sort((a, b) {
-        final aIced = board.arrows[a]!.iced;
-        final bIced = board.arrows[b]!.iced;
-        if (aIced != bIced) return aIced ? -1 : 1;
-        return priorities[a]!.compareTo(priorities[b]!);
+        final bPriority = _ringDistance(
+          board.arrows[b]!.colorIndex,
+          consumed,
+        );
+
+        return aPriority.compareTo(bPriority);
       });
     }
 
     for (final cell in moves) {
-      final arrow = board.arrows[cell]!;
+      final arrow = board.arrows[cell];
+
+      if (arrow == null) continue;
+
       final result = _engine.tap(board, cell);
 
       if (result.outcome != MoveOutcome.exited &&
@@ -145,28 +162,21 @@ class LevelSolver {
       var nextConsumed = consumed;
       var nextWaiting = List<int>.of(waiting);
 
-      // An ice tap only cracks the ice. The bus has not left and cannot
-      // board or occupy a parking space until its next successful tap.
-      if (result.outcome == MoveOutcome.exited && _ring.isNotEmpty) {
-        final frontColor = nextConsumed < _ring.length
-            ? _ring[nextConsumed].color
-            : null;
+      if (result.outcome == MoveOutcome.exited &&
+          _ring.isNotEmpty) {
+        final settled = _settle(
+          arrow.colorIndex,
+          nextConsumed,
+          nextWaiting,
+          slots,
+        );
 
-        if (arrow.colorIndex == frontColor) {
-          nextConsumed++;
-        } else {
-          if (nextWaiting.length >= slots) continue;
-          nextWaiting.add(arrow.colorIndex);
+        if (settled == null) {
+          continue;
         }
 
-        // Match any buses already waiting whose colours have reached
-        // the front, following the same FIFO passenger-ring rule.
-        while (nextConsumed < _ring.length) {
-          final match = nextWaiting.indexOf(_ring[nextConsumed].color);
-          if (match < 0) break;
-          nextWaiting.removeAt(match);
-          nextConsumed++;
-        }
+        nextConsumed = settled.$1;
+        nextWaiting = settled.$2;
       }
 
       path.add(cell);
@@ -183,10 +193,97 @@ class LevelSolver {
 
       path.removeLast();
 
-      if (gaveUp) return false;
+      if (gaveUp) {
+        return false;
+      }
     }
 
     _dead.add(key);
     return false;
+  }
+
+  /// Applies the same parking and boarding rules as GameController._settle.
+  ///
+  /// Returns null when a bus cannot leave because the parking lot is full.
+  (int, List<int>)? _settle(
+    int color,
+    int consumed,
+    List<int> waiting,
+    int slots,
+  ) {
+    final nextWaiting = List<int>.of(waiting);
+
+    if (consumed < _ring.length &&
+        _ring[consumed].color == color) {
+      consumed++;
+    } else {
+      if (nextWaiting.length >= slots) {
+        return null;
+      }
+
+      nextWaiting.add(color);
+    }
+
+    // Automatically board parked buses whenever their colour reaches
+    // the front of the passenger ring.
+    while (consumed < _ring.length) {
+      final wantedColor = _ring[consumed].color;
+      final parkedIndex = nextWaiting.indexOf(wantedColor);
+
+      if (parkedIndex < 0) {
+        break;
+      }
+
+      nextWaiting.removeAt(parkedIndex);
+      consumed++;
+    }
+
+    return (consumed, nextWaiting);
+  }
+
+  int _ringDistance(int color, int consumed) {
+    for (var i = consumed; i < _ring.length; i++) {
+      if (_ring[i].color == color) {
+        return i - consumed;
+      }
+    }
+
+    return _ring.length + 1;
+  }
+
+  /// Builds a complete state key.
+  ///
+  /// Vehicle type, colour, length, lock and chain data are included.
+  /// Omitting these could cause the solver to incorrectly reuse a
+  /// failed state for a different special-vehicle configuration.
+  String _stateKey(
+    BoardState board,
+    int consumed,
+    List<int> waiting,
+    int slots,
+  ) {
+    final parked = List<int>.of(waiting)..sort();
+
+    final vehicles = [
+      for (final arrow in board.arrows.values)
+        [
+          arrow.id,
+          arrow.cell,
+          arrow.direction.index,
+          arrow.type.index,
+          arrow.colorIndex,
+          arrow.length,
+          arrow.iced ? 1 : 0,
+          arrow.unlockAfter,
+          arrow.needsId ?? -1,
+        ].join('.'),
+    ]..sort();
+
+    return [
+      consumed,
+      slots,
+      parked.join(','),
+      vehicles.join('|'),
+    ].join('#');
   }
 }
