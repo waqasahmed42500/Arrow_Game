@@ -18,6 +18,28 @@ class VehicleSprites {
   /// Call once before the game starts. A missing picture is skipped and that
   /// vehicle is drawn by code instead.
   static Future<void> load() async {
+    // Passengers are used whole, so both poses keep their feet in one place.
+    for (final colour in const [
+      'red', 'blue', 'green', 'yellow', 'purple', 'pink', 'teal', 'orange'
+    ]) {
+      for (final pose in const ['idle', 'cheer']) {
+        final name = 'passenger_${colour}_$pose';
+        try {
+          final data = await rootBundle.load('assets/images/$name.png');
+          final codec =
+              await ui.instantiateImageCodec(data.buffer.asUint8List());
+          final image = (await codec.getNextFrame()).image;
+          codec.dispose();
+          extras[name] = (
+            image,
+            ui.Rect.fromLTWH(
+                0, 0, image.width.toDouble(), image.height.toDouble())
+          );
+        } catch (error) {
+          debugPrint('Picture $name not loaded: $error');
+        }
+      }
+    }
     for (final name in const ['lock', 'bus_key', 'bus_chain', 'ring_platform_half']) {
       try {
         final data = await rootBundle.load('assets/images/$name.png');

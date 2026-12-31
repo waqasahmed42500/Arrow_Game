@@ -1,4 +1,3 @@
-
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -205,8 +204,19 @@ class ParkingPainter extends CustomPainter {
       people.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
 
       for (final (at, radius, i) in people) {
-        _person(canvas, at, radius, colour, mood,
-            idle.value * pi * 2 + i * 1.7 + index, index + i);
+        // Arms go up and down when impatient or getting on; now and then a
+        // waiting passenger waves too.
+        final phase = idle.value * pi * 2;
+        final excited = mood > 0 || (j == 0 && flyP > 0);
+        final up = excited
+            ? sin(phase * 3 + i * 2.1) > 0
+            : sin(phase + index * 2.3 + i * 1.9) > .9;
+        final hop = excited ? sin(phase * 3 + i * 2.1).abs() : 0.0;
+        final feet = at.translate(0, radius * (1.25 - .3 * hop));
+        if (!_passenger(canvas, feet, radius * 3.8, group.color, up)) {
+          _person(canvas, at, radius, colour, mood, phase + i * 1.7 + index,
+              index + i);
+        }
       }
     }
 
@@ -446,6 +456,27 @@ class ParkingPainter extends CustomPainter {
       const [1.0, .76, .63, .54][length.clamp(1, 4) - 1];
 
   // Passenger design: clothing matches the bus colour.
+  /// Draws the 3D passenger standing on [feet]; false if it did not load.
+  bool _passenger(
+      Canvas canvas, Offset feet, double height, int colour, bool up) {
+    final sprite = VehicleSprites.extras[
+        'passenger_${colourNames[colour % colourNames.length]}_'
+            '${up ? 'cheer' : 'idle'}'];
+    if (sprite == null) return false;
+    final (image, source) = sprite;
+    final width = height * source.width / source.height;
+    canvas.drawOval(
+        Rect.fromCenter(
+            center: feet, width: width * .45, height: height * .09),
+        Paint()..color = Colors.black26);
+    canvas.drawImageRect(
+        image,
+        source,
+        Rect.fromLTWH(feet.dx - width / 2, feet.dy - height, width, height),
+        Paint()..filterQuality = FilterQuality.medium);
+    return true;
+  }
+
   void _person(Canvas canvas, Offset at, double r, Color colour, int mood,
       double beat, int look) {
     final bob =
