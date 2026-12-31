@@ -25,6 +25,7 @@ import 'hud_widgets.dart';
 import 'parking_panel.dart';
 import 'police_helper.dart';
 import 'premium_card.dart';
+import 'tilted_board.dart';
 import 'power_tutorial.dart';
 import '../daily/daily_screen.dart';
 
@@ -256,7 +257,7 @@ class _GameplayScreenState extends State<GameplayScreen>
             maxHearts: GameController.maxHearts,
             onPause: game.togglePause,
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 8),
           if (game.ring.isNotEmpty)
             ParkingPanel(key: ObjectKey(game), game: game),
           Expanded(
@@ -269,7 +270,7 @@ class _GameplayScreenState extends State<GameplayScreen>
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
                       alignment: Alignment.center,
-                      child: AspectRatio(
+                      child: TiltedBoard(
                         aspectRatio: board.columns / board.rows,
                         child: LayoutBuilder(
                           builder: (context, box) => GestureDetector(

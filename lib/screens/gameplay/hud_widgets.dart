@@ -165,10 +165,14 @@ class HudBar extends StatelessWidget {
                   scale: i < hearts ? 1 : .75,
                   duration: const Duration(milliseconds: 450),
                   curve: Curves.elasticOut,
-                  child: Icon(
-                    Icons.favorite_rounded,
-                    color: i < hearts ? AppColors.red : Colors.white24,
-                    size: 23,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1),
+                    child: Image.asset(
+                      i < hearts
+                          ? 'assets/images/hud_heart.png'
+                          : 'assets/images/hud_heart_empty.png',
+                      width: 25,
+                    ),
                   ),
                 ),
             ],
@@ -218,19 +222,27 @@ class PowerButton extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: [
+                // The picture button, with a glow while its mode is on.
                 Container(
-                  width: 48,
-                  height: 48,
-                  decoration: _glossy(color, circle: true).copyWith(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
                     boxShadow: [
-                      BoxShadow(
-                          color: Color.lerp(color, Colors.black, .4)!,
-                          offset: const Offset(0, 4)),
                       if (active)
-                        const BoxShadow(color: Colors.white, blurRadius: 14),
+                        const BoxShadow(
+                            color: Colors.white,
+                            blurRadius: 16,
+                            spreadRadius: 3),
                     ],
                   ),
-                  child: Icon(icon, color: Colors.white, size: 25),
+                  child: Image.asset(
+                    'assets/images/hud_${label.toLowerCase()}.png',
+                    errorBuilder: (_, __, ___) => DecoratedBox(
+                      decoration: _glossy(color, circle: true),
+                      child: Icon(icon, color: Colors.white, size: 30),
+                    ),
+                  ),
                 ),
                 Positioned(
                   right: showAd ? -14 : -4,

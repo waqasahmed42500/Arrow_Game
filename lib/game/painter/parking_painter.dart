@@ -136,8 +136,8 @@ class ParkingPainter extends CustomPainter {
 
     // One road from the gate on the platform down to the parking bays. It is
     // drawn over the road in the picture, and under the people.
-    _road(canvas, w, ringRect.top + ringRect.height * 207 / 450, h, roadTop,
-        roadBottom, laneTop);
+    _road(canvas, w, ringRect.top + ringRect.height * 207 / 450,
+        laneTop + laneH * .94, roadTop, roadBottom - w * .044, laneTop);
 
     Offset onPlatform(Offset p) => Offset(
         ringRect.left + p.dx / 1536 * ringRect.width,
@@ -297,8 +297,11 @@ class ParkingPainter extends CustomPainter {
         continue;
       }
       if (s != null && s.event.slot == i) continue;
-      _bus(canvas, colour, slotCentre(i), busSide,
-          length: lengths[i] ?? 1);
+      // A parked bus stays inside its space.
+      final length = min(lengths[i] ?? 1, 2);
+      _bus(canvas, colour, slotCentre(i),
+          min(busSide, laneH * (length == 2 ? .52 : .8)),
+          length: length);
     }
 
     if (s == null) return;
@@ -436,14 +439,27 @@ class ParkingPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     Rect oval(Offset c, double w, double h) =>
         Rect.fromCenter(center: c, width: r * w, height: r * h);
+    Paint ball(Color c, Rect area) => Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-.4, -.5),
+        radius: .95,
+        colors: [
+          Color.lerp(c, Colors.white, .5)!,
+          c,
+          Color.lerp(c, Colors.black, .28)!,
+        ],
+        stops: const [0, .5, 1],
+      ).createShader(area);
 
     canvas.drawOval(
-        oval(at.translate(0, r * 1.22), 1.5, .4), fill(Colors.black26));
+        oval(at.translate(0, r * 1.22), 1.6, .46),
+        fill(Colors.black38)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .12));
     for (final x in const [-.27, .27]) {
       canvas.drawLine(top + Offset(x * r, r * .5),
           at + Offset(x * r, r * 1.05), line(const Color(0xFF3B4A7A), .34));
-      canvas.drawOval(oval(at + Offset(x * r * 1.15, r * 1.14), .46, .28),
-          fill(ink));
+      final shoe = oval(at + Offset(x * r * 1.15, r * 1.14), .48, .3);
+      canvas.drawOval(shoe, ball(const Color(0xFF5A4A58), shoe));
     }
 
     // Arms wave when angry; now and then a calm passenger says hello.
@@ -458,7 +474,8 @@ class ParkingPainter extends CustomPainter {
       final from = top + Offset(side * r * .4, r * .05);
       canvas.drawLine(from, top + hand, line(dark, .34));
       canvas.drawLine(from, top + hand, line(colour, .22));
-      canvas.drawCircle(top + hand, r * .18, fill(_skin));
+      canvas.drawCircle(top + hand, r * .19,
+          ball(_skin, Rect.fromCircle(center: top + hand, radius: r * .19)));
     }
 
     final body = RRect.fromRectAndCorners(
@@ -468,8 +485,8 @@ class ParkingPainter extends CustomPainter {
       bottomLeft: Radius.circular(r * .24),
       bottomRight: Radius.circular(r * .24),
     );
-    canvas.drawRRect(body, fill(colour));
-    canvas.drawRRect(body, line(dark, .11));
+    canvas.drawRRect(body, ball(colour, body.outerRect));
+    canvas.drawRRect(body, line(dark.withValues(alpha: .6), .08));
     canvas.drawCircle(
         top + Offset(-r * .26, r * .14), r * .12, fill(Colors.white38));
 
@@ -480,17 +497,24 @@ class ParkingPainter extends CustomPainter {
     if (style == 1) {
       // Two little buns behind the head.
       for (final x in const [-.68, .68]) {
-        canvas.drawCircle(head + Offset(x * r, -r * .48), r * .32, fill(hair));
+        final bun = Rect.fromCircle(
+            center: head + Offset(x * r, -r * .48), radius: r * .33);
+        canvas.drawOval(bun, ball(hair, bun));
       }
     }
-    canvas.drawCircle(head, r * .8, fill(_skin));
-    canvas.drawCircle(head, r * .8, line(ink, .08));
+    // The head throws a little shade on the shirt.
+    canvas.drawOval(oval(head.translate(0, r * .72), 1.0, .34),
+        fill(const Color(0x40000000)));
+    final face = Rect.fromCircle(center: head, radius: r * .8);
+    canvas.drawOval(face, ball(_skin, face));
+    canvas.drawCircle(head, r * .8, line(ink.withValues(alpha: .45), .06));
 
     final crown = Rect.fromCircle(center: head, radius: r * .84);
     if (style == 0) {
       // A cap in the colour of the group.
-      canvas.drawArc(crown, pi, pi, true, fill(colour));
-      canvas.drawArc(crown, pi, pi, true, line(dark, .09));
+      canvas.drawArc(crown, pi, pi, true, ball(colour, crown));
+      canvas.drawArc(
+          crown, pi, pi, true, line(dark.withValues(alpha: .6), .07));
       canvas.drawRRect(
           RRect.fromRectAndRadius(oval(head.translate(0, -r * .04), 1.3, .24),
               Radius.circular(r * .12)),
@@ -503,7 +527,7 @@ class ParkingPainter extends CustomPainter {
         ..quadraticBezierTo(head.dx - r * .5, head.dy - r * .12,
             head.dx - r * .84, head.dy)
         ..close();
-      canvas.drawPath(fringe, fill(hair));
+      canvas.drawPath(fringe, ball(hair, crown));
       if (style == 1) {
         canvas.drawCircle(
             head + Offset(r * .42, -r * .7), r * .17, fill(colour));
