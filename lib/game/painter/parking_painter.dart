@@ -284,7 +284,7 @@ class ParkingPainter extends CustomPainter {
     }
     for (var i = 0; i < slots; i++) {
       final spot = Rect.fromCenter(
-          center: slotCentre(i), width: slotW * .86, height: laneH * .7);
+          center: slotCentre(i), width: slotW * .86, height: laneH * .92);
       canvas.drawRRect(
           RRect.fromRectAndRadius(spot, Radius.circular(slotW * .12)),
           Paint()
@@ -300,7 +300,7 @@ class ParkingPainter extends CustomPainter {
       // A parked bus stays inside its space.
       final length = min(lengths[i] ?? 1, 2);
       _bus(canvas, colour, slotCentre(i),
-          min(busSide, laneH * (length == 2 ? .52 : .8)),
+          min(busSide, laneH * (length == 2 ? .6 : .85)),
           length: length);
     }
 

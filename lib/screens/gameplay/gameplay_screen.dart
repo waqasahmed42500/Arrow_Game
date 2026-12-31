@@ -29,6 +29,7 @@ import 'tilted_board.dart';
 import 'win_popup.dart';
 import 'power_tutorial.dart';
 import '../daily/daily_screen.dart';
+import '../../widgets/popups/game_popup.dart';
 
 Level _generate((int, bool, int) request) => const LevelGenerator()
     .generate(request.$1, eased: request.$2, adjust: request.$3);
@@ -623,108 +624,55 @@ class _GameplayScreenState extends State<GameplayScreen>
     _load();
   }
 
+  /// The pause and "out of hearts" popups.
   Widget _overlay(BuildContext context, GameController game) {
-    final won = game.status == GameStatus.won;
     final paused = game.status == GameStatus.paused;
-    return ColoredBox(
-      color: Colors.black54,
-      child: Center(
-        child: Container(
-          margin: const EdgeInsets.all(32),
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: AppColors.panel,
-            borderRadius: BorderRadius.circular(28),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                won
-                    ? 'Level complete!'
-                    : paused
-                        ? 'Paused'
-                        : 'Out of hearts',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              if (won)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < 3; i++)
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: 1),
-                        duration: Duration(milliseconds: 500 + i * 250),
-                        curve: Curves.elasticOut,
-                        builder: (_, scale, child) =>
-                            Transform.scale(scale: scale, child: child),
-                        child: Icon(
-                            i < game.stars ? Icons.star : Icons.star_border,
-                            size: 56,
-                            color: AppColors.gold),
-                      ),
-                  ],
-                ),
-              if (won && (game.bestCombo > 1 || _pace.bonusCoins > 0))
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    '${game.bestCombo > 1 ? 'Best combo x${game.bestCombo}   ' : ''}+${(game.bestCombo > 1 ? game.bestCombo * 3 : 0) + _pace.bonusCoins} bonus coins',
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyLarge
-                        ?.copyWith(color: AppColors.gold),
-                  ),
-                ),
-              const SizedBox(height: 20),
-              if (game.status == GameStatus.failed) ...[
-                GlossyButton(
-                  label: 'Watch ad: +1 heart',
-                  icon: Icons.ondemand_video,
-                  color: AppColors.orange,
-                  onPressed: () => _revive(game),
-                ),
-                const SizedBox(height: 14),
-                if ((_fails[_number] ?? 0) >= (_pace == Pace.extreme ? 2 : 3)) ...[
-                  GlossyButton(
-                    label: 'Watch ad: skip level',
-                    icon: Icons.skip_next,
-                    color: AppColors.purple,
-                    onPressed: _skip,
-                  ),
-                  const SizedBox(height: 14),
-                ],
-              ],
-              GlossyButton(
-                label: won
-                    ? (widget.daily ? 'Done' : 'Next level')
-                    : paused
-                        ? 'Resume'
-                        : 'Try again',
-                icon: won || paused ? Icons.play_arrow : Icons.refresh,
-                color: AppColors.green,
-                onPressed: () {
-                  if (won && widget.daily) {
-                    Navigator.pop(context);
-                  } else if (won) {
-                    _next();
-                  } else if (paused) {
-                    game.togglePause();
-                  } else {
-                    game.restart();
-                  }
-                },
-              ),
-              const SizedBox(height: 18),
-              GlossyButton(
-                label: 'Exit',
-                icon: Icons.home,
-                color: AppColors.blue,
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
+    final canSkip =
+        (_fails[_number] ?? 0) >= (_pace == Pace.extreme ? 2 : 3);
+    final colour = paused ? AppColors.blue : AppColors.red;
+    return PopupScrim(
+      child: GamePopup(
+        key: ValueKey(paused),
+        title: paused ? 'PAUSED' : 'OUT OF HEARTS',
+        accent: colour,
+        emblem: PopupBadge(
+          icon: paused ? Icons.pause_rounded : Icons.heart_broken_rounded,
+          color: colour,
         ),
+        onClose: paused ? game.togglePause : null,
+        children: [
+          if (!paused) ...[
+            GlossyButton(
+              label: 'Watch ad: +1 heart',
+              icon: Icons.ondemand_video,
+              color: AppColors.orange,
+              onPressed: () => _revive(game),
+            ),
+            const SizedBox(height: 14),
+            if (canSkip) ...[
+              GlossyButton(
+                label: 'Watch ad: skip level',
+                icon: Icons.skip_next,
+                color: AppColors.purple,
+                onPressed: _skip,
+              ),
+              const SizedBox(height: 14),
+            ],
+          ],
+          GlossyButton(
+            label: paused ? 'Resume' : 'Try again',
+            icon: paused ? Icons.play_arrow_rounded : Icons.refresh_rounded,
+            color: AppColors.green,
+            onPressed: paused ? game.togglePause : game.restart,
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.home_rounded, color: Colors.white70),
+            label:
+                const Text('Home', style: TextStyle(color: Colors.white70)),
+          ),
+        ],
       ),
     );
   }

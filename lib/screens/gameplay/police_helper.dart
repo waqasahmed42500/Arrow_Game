@@ -10,6 +10,7 @@ import '../../game/controllers/game_controller.dart';
 import '../../services/audio/audio_service.dart';
 import '../../services/progress/progress_service.dart';
 import '../../widgets/buttons/glossy_button.dart';
+import '../../widgets/popups/game_popup.dart';
 
 /// The traffic officer who slides in when the parking is nearly full.
 class PoliceHelper extends StatefulWidget {
@@ -96,78 +97,36 @@ class _PoliceHelperState extends State<PoliceHelper>
       builder: (dialog) => Dialog(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        child: Stack(
-          alignment: Alignment.topCenter,
-          children: [
-            // Drawn first, so the card stands in front of him.
-            Image.asset('assets/images/police_wave.png',
-                height: 170, cacheHeight: 510),
-            Container(
-              margin: const EdgeInsets.only(top: 118),
-              padding: const EdgeInsets.fromLTRB(22, 20, 22, 10),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF4A45A8), Color(0xFF241F5C)],
-                ),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: const Color(0xFFF2CF7A), width: 4),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Colors.black54,
-                      blurRadius: 24,
-                      offset: Offset(0, 10)),
-                ],
+        insetPadding: const EdgeInsets.all(12),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: GamePopup(
+            title: 'CLEAR THE PARKING?',
+            accent: AppColors.blue,
+            emblemHeight: 140,
+            emblem: Image.asset('assets/images/police_wave.png',
+                cacheHeight: 510),
+            onClose: () => Navigator.pop(dialog, false),
+            children: [
+              PopupText(free
+                  ? 'The officer sends every parked bus home.\nFirst time is free!'
+                  : 'Watch a short ad and the officer sends every parked bus home.'),
+              const SizedBox(height: 16),
+              GlossyButton(
+                label: free ? 'Help me' : 'Watch ad',
+                icon: free
+                    ? Icons.pan_tool_rounded
+                    : Icons.ondemand_video_rounded,
+                color: AppColors.green,
+                onPressed: () => Navigator.pop(dialog, true),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'CLEAR THE PARKING?',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppColors.gold,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      shadows: [
-                        Shadow(color: Colors.black54, offset: Offset(0, 3))
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    free
-                        ? 'The officer sends every parked bus home.\nFirst time is free!'
-                        : 'Watch a short ad and the officer sends every parked bus home.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    height: 58,
-                    width: double.infinity,
-                    child: GlossyButton(
-                      label: free ? 'Help me' : 'Watch ad',
-                      icon: free
-                          ? Icons.pan_tool_rounded
-                          : Icons.ondemand_video_rounded,
-                      color: AppColors.green,
-                      onPressed: () => Navigator.pop(dialog, true),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog, false),
-                    child: const Text('No thanks',
-                        style: TextStyle(color: Colors.white70)),
-                  ),
-                ],
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('No thanks',
+                    style: TextStyle(color: Colors.white70)),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

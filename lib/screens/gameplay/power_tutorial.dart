@@ -8,6 +8,8 @@ import '../../app/theme.dart';
 import '../../game/models/arrow.dart';
 import '../../game/painter/board_painter.dart';
 import '../../services/progress/progress_service.dart';
+import '../../widgets/buttons/glossy_button.dart';
+import '../../widgets/popups/game_popup.dart';
 
 /// Set to true while testing, to see the tutorial on every tap.
 const _alwaysShow = false;
@@ -102,74 +104,44 @@ class _TutorialCardState extends State<_TutorialCard>
   Widget build(BuildContext context) {
     final info = _info(widget.power);
     return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 340),
-          child: Material(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(28),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: info.colour,
-                        child: Icon(info.icon, color: Colors.white),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(info.title,
-                            style: const TextStyle(
-                                color: Color(0xFF26305C),
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900)),
-                      ),
-                      IconButton(
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.pop(context, false),
-                        icon: const Icon(Icons.close, color: Color(0xFF8A90AE)),
-                      ),
-                    ],
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: GamePopup(
+            title: info.title.toUpperCase(),
+            accent: info.colour,
+            emblemHeight: 80,
+            emblem: PopupBadge(icon: info.icon, color: info.colour),
+            onClose: () => Navigator.pop(context, false),
+            children: [
+              Center(
+                child: Container(
+                  width: 170,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
                   ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: 220,
-                    child: AspectRatio(
-                      aspectRatio: 4 / 5.5,
-                      child: CustomPaint(
-                        painter: _DemoPainter(
-                            widget.power, info.icon, info.colour, _clock),
-                      ),
+                  child: AspectRatio(
+                    aspectRatio: 4 / 5.5,
+                    child: CustomPaint(
+                      painter: _DemoPainter(
+                          widget.power, info.icon, info.colour, _clock),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(info.text,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: Color(0xFF5F678C),
-                          fontSize: 15,
-                          height: 1.35)),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.green,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Try it',
-                          style: TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.w900)),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+              const SizedBox(height: 10),
+              PopupText(info.text),
+              const SizedBox(height: 14),
+              GlossyButton(
+                label: 'Try it',
+                icon: Icons.play_arrow_rounded,
+                color: AppColors.green,
+                onPressed: () => Navigator.pop(context, true),
+              ),
+            ],
           ),
         ),
       ),

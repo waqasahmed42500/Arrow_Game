@@ -59,8 +59,13 @@ class _GlossyButtonState extends State<GlossyButton> {
               children: [
                 Icon(widget.icon, color: Colors.white),
                 const SizedBox(width: 10),
-                Text(widget.label,
-                    style: Theme.of(context).textTheme.titleLarge),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(widget.label,
+                        style: Theme.of(context).textTheme.titleLarge),
+                  ),
+                ),
               ],
             ),
           ),
