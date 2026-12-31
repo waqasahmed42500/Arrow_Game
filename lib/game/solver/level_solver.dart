@@ -107,13 +107,17 @@ class LevelSolver {
 
     // Cracking ice is a required, non-destructive action. Prioritize it so
     // the search explores the exact two-tap behaviour used by the controller.
-    final icedMoves = moves.where((cell) => board.arrows[cell]!.iced).toList();
+    // Explore every legal move. Ice taps are prioritized, not forced:
+    // another exit may rotate a switcher or bomb neighbour and change the
+    // eventual solution, so pruning non-ice moves would be unsound.
+    moves.sort((a, b) {
+      final aIced = board.arrows[a]!.iced;
+      final bIced = board.arrows[b]!.iced;
+      if (aIced == bIced) return 0;
+      return aIced ? -1 : 1;
+    });
 
-    if (icedMoves.isNotEmpty) {
-      moves
-        ..clear()
-        ..addAll(icedMoves);
-    } else if (_ring.isNotEmpty) {
+    if (_ring.isNotEmpty) {
       int priority(int cell) {
         final color = board.arrows[cell]!.colorIndex;
         final index = _ring.indexWhere(
