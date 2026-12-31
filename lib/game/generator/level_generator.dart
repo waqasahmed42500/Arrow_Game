@@ -41,27 +41,96 @@ class LevelGenerator {
     if (number <= 5) {
       final board = tutorialLevel(number);
       return Level(
-          number, board, _score(board), LevelSolver().solve(board) ?? const [],
-          pace: Pace.easy);
+        number,
+        board,
+        _score(board),
+        LevelSolver().solve(board) ?? const [],
+        pace: Pace.easy,
+      );
     }
+
     final pace =
         DifficultyDirector.paceFor(number, adjust: adjust - (eased ? 1 : 0));
     final block = (number - 6) ~/ 10;
     final density = min(.9, .6 + min(block, 25) * .01 + pace.density);
     final wanted = pace == Pace.extreme ? 24 : 12;
     final candidates = <Level>[];
+
+    // A candidate is accepted only after the complete game solver proves
+    // that the board, passenger order and parking lot can all reach victory.
     for (var i = 0; candidates.length < wanted && i < wanted * 3; i++) {
-      final seed = number * 10000 + pace.index * 1000 + (eased ? 500 : 0) + i;
-      final (board, solution) = _build(number, density, Random(seed));
-      // Every level is replayed from start to finish before a player sees it.
-      if (_replay(board, solution)) {
-        final (ring, slots) = _ring(
-            board, solution, number, eased, pace, Random(seed ^ 0x5bd1e995));
-        candidates.add(Level(number, board, _score(board), solution,
-            ring: ring, slots: slots, pace: pace));
+      final seed =
+          number * 10000 + pace.index * 1000 + (eased ? 500 : 0) + i;
+      final (board, boardSolution) = _build(number, density, Random(seed));
+      if (!_replay(board, boardSolution)) continue;
+
+      final (ring, slots) = _ring(
+        board,
+        boardSolution,
+        number,
+        eased,
+        pace,
+        Random(seed ^ 0x5bd1e995),
+      );
+
+      final solver = LevelSolver(nodeLimit: 12000);
+      final completeSolution = solver.solve(
+        board,
+        ring: ring,
+        slots: slots,
+      );
+
+      if (completeSolution != null && !solver.gaveUp) {
+        candidates.add(
+          Level(
+            number,
+            board,
+            _score(board),
+            completeSolution,
+            ring: ring,
+            slots: slots,
+            pace: pace,
+          ),
+        );
+        continue;
+      }
+
+      // Safe fallback: restore the exact bus departure colour order and
+      // validate that fallback through the same full-victory solver.
+      final fallbackRing = [
+        for (final cell in boardSolution)
+          RingGroup(board.arrows[cell]!.colorIndex, 3 * board.arrows[cell]!.length),
+      ];
+      const fallbackSlots = 7;
+      final fallbackSolver = LevelSolver(nodeLimit: 12000);
+      final fallbackSolution = fallbackSolver.solve(
+        board,
+        ring: fallbackRing,
+        slots: fallbackSlots,
+      );
+
+      if (fallbackSolution != null && !fallbackSolver.gaveUp) {
+        candidates.add(
+          Level(
+            number,
+            board,
+            _score(board),
+            fallbackSolution,
+            ring: fallbackRing,
+            slots: fallbackSlots,
+            pace: pace,
+          ),
+        );
       }
     }
-    if (candidates.isEmpty) throw StateError('No level for $number');
+
+    if (candidates.isEmpty) {
+      throw StateError(
+        'Could not generate a solver-verified level for $number. '
+        'No unverified fallback was used.',
+      );
+    }
+
     candidates.sort((a, b) => a.score.compareTo(b.score));
     return candidates[(pace.target * (candidates.length - 1)).round()];
   }
