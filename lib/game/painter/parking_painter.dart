@@ -424,144 +424,264 @@ class ParkingPainter extends CustomPainter {
   static double _shrink(int length) =>
       const [1.0, .76, .63, .54][length.clamp(1, 4) - 1];
 
-  /// A round, cartoon passenger: big head, shiny eyes, one of three looks.
+
+  /// Polished, friendly 2.5D passenger with clearer silhouette and layered details.
   void _person(Canvas canvas, Offset at, double r, Color colour, int mood,
       double beat, int look) {
-    final bob = sin(beat * (mood + 1)) * r * (mood == 2 ? .2 : .09);
+    final bob =
+        sin(beat * (mood == 2 ? 1.7 : 1.0)) * r * (mood == 2 ? .13 : .055);
     final top = at.translate(0, bob);
-    final dark = Color.lerp(colour, Colors.black, .45)!;
-    const ink = Color(0xFF3A2A35);
+    const ink = Color(0xFF30283B);
+    final dark = Color.lerp(colour, const Color(0xFF252744), .58)!;
+    final light = Color.lerp(colour, Colors.white, .32)!;
+    final skin = _skinFor(look);
+
     Paint fill(Color c) => Paint()..color = c;
-    Paint line(Color c, double width) => Paint()
+
+    Paint stroke(Color c, double width) => Paint()
       ..color = c
       ..style = PaintingStyle.stroke
       ..strokeWidth = r * width
-      ..strokeCap = StrokeCap.round;
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
     Rect oval(Offset c, double w, double h) =>
         Rect.fromCenter(center: c, width: r * w, height: r * h);
-    Paint ball(Color c, Rect area) => Paint()
+
+    Paint gradient(Color c, Rect area) => Paint()
       ..shader = RadialGradient(
-        center: const Alignment(-.4, -.5),
-        radius: .95,
+        center: const Alignment(-.35, -.55),
+        radius: 1.05,
         colors: [
-          Color.lerp(c, Colors.white, .5)!,
+          Color.lerp(c, Colors.white, .42)!,
           c,
-          Color.lerp(c, Colors.black, .28)!,
+          Color.lerp(c, Colors.black, .24)!,
         ],
-        stops: const [0, .5, 1],
+        stops: const [0, .58, 1],
       ).createShader(area);
 
+    // Ground shadow and shoes.
     canvas.drawOval(
-        oval(at.translate(0, r * 1.22), 1.6, .46),
-        fill(Colors.black38)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .12));
-    for (final x in const [-.27, .27]) {
-      canvas.drawLine(top + Offset(x * r, r * .5),
-          at + Offset(x * r, r * 1.05), line(const Color(0xFF3B4A7A), .34));
-      final shoe = oval(at + Offset(x * r * 1.15, r * 1.14), .48, .3);
-      canvas.drawOval(shoe, ball(const Color(0xFF5A4A58), shoe));
-    }
-
-    // Arms wave when angry; now and then a calm passenger says hello.
-    final wave = sin(beat * 4) * r * .2;
-    for (final side in const [-1.0, 1.0]) {
-      final hello = mood == 0 && side > 0 && look % 3 == 0;
-      final hand = mood == 2
-          ? Offset(side * r * .98, -r * .55 + wave * side)
-          : hello
-              ? Offset(r * .92, -r * .2 + wave * .6)
-              : Offset(side * r * .8, r * .42);
-      final from = top + Offset(side * r * .4, r * .05);
-      canvas.drawLine(from, top + hand, line(dark, .34));
-      canvas.drawLine(from, top + hand, line(colour, .22));
-      canvas.drawCircle(top + hand, r * .19,
-          ball(_skin, Rect.fromCircle(center: top + hand, radius: r * .19)));
-    }
-
-    final body = RRect.fromRectAndCorners(
-      oval(top.translate(0, r * .24), 1.14, .94),
-      topLeft: Radius.circular(r * .5),
-      topRight: Radius.circular(r * .5),
-      bottomLeft: Radius.circular(r * .24),
-      bottomRight: Radius.circular(r * .24),
+      oval(at.translate(0, r * 1.22), 1.75, .48),
+      fill(const Color(0x440E1635))
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .16),
     );
-    canvas.drawRRect(body, ball(colour, body.outerRect));
-    canvas.drawRRect(body, line(dark.withValues(alpha: .6), .08));
-    canvas.drawCircle(
-        top + Offset(-r * .26, r * .14), r * .12, fill(Colors.white38));
 
-    final head = top.translate(0, -r * .74);
-    const hairs = [Color(0xFF6D4030), Color(0xFF2B2230), Color(0xFFC9732B)];
-    final hair = hairs[(look ~/ 3) % hairs.length];
-    final style = look % 3;
-    if (style == 1) {
-      // Two little buns behind the head.
-      for (final x in const [-.68, .68]) {
+    for (final side in const [-1.0, 1.0]) {
+      final legStart = top + Offset(side * r * .25, r * .56);
+      final foot = at + Offset(side * r * .36, r * 1.13);
+
+      canvas.drawLine(
+          legStart, foot, stroke(const Color(0xFF394568), .25));
+
+      final shoe = oval(foot.translate(side * r * .08, r * .04), .56, .28);
+      canvas.drawOval(shoe, gradient(const Color(0xFF41445D), shoe));
+
+      canvas.drawLine(
+        foot.translate(-r * .12, r * .01),
+        foot.translate(r * .12, r * .01),
+        stroke(Colors.white.withValues(alpha: .48), .045),
+      );
+    }
+
+    // Jacket body.
+    final body = RRect.fromRectAndRadius(
+      oval(top.translate(0, r * .27), 1.2, .98),
+      Radius.circular(r * .34),
+    );
+
+    canvas.drawRRect(body, gradient(dark, body.outerRect));
+    canvas.drawRRect(
+        body, stroke(Colors.white.withValues(alpha: .32), .055));
+
+    final collar = Path()
+      ..moveTo(top.dx - r * .28, top.dy - r * .08)
+      ..lineTo(top.dx, top.dy + r * .17)
+      ..lineTo(top.dx + r * .28, top.dy - r * .08);
+
+    canvas.drawPath(collar, stroke(light, .12));
+
+    canvas.drawLine(
+      top.translate(0, r * .12),
+      top.translate(0, r * .67),
+      stroke(Colors.white.withValues(alpha: .28), .045),
+    );
+
+    canvas.drawCircle(
+        top.translate(-r * .32, r * .22),
+        r * .055,
+        fill(Colors.white.withValues(alpha: .62)));
+
+    // Arms and hands.
+    final wave = sin(beat * 3.2) * r * .13;
+
+    for (final side in const [-1.0, 1.0]) {
+      final shoulder = top + Offset(side * r * .43, r * .02);
+
+      final hand = mood == 2
+          ? top + Offset(side * r * .78, -r * .43 + wave * side)
+          : top + Offset(side * r * .78, r * .42);
+
+      canvas.drawLine(shoulder, hand, stroke(dark, .31));
+      canvas.drawLine(
+          shoulder, hand, stroke(light.withValues(alpha: .72), .12));
+
+      canvas.drawCircle(
+        hand,
+        r * .105,
+        gradient(
+          skin,
+          Rect.fromCircle(center: hand, radius: r * .12),
+        ),
+      );
+    }
+
+    final head = top.translate(0, -r * .73);
+
+    const hairColours = [
+      Color(0xFF51352F),
+      Color(0xFF252333),
+      Color(0xFF8A5132),
+      Color(0xFFB17A42),
+    ];
+
+    final hair = hairColours[(look ~/ 3) % hairColours.length];
+    final style = look % 4;
+    final face = Rect.fromCircle(center: head, radius: r * .77);
+
+    // Ears.
+    for (final side in const [-1.0, 1.0]) {
+      final ear = Rect.fromCircle(
+        center: head + Offset(side * r * .72, r * .05),
+        radius: r * .16,
+      );
+      canvas.drawOval(ear, gradient(skin, ear));
+    }
+
+    // Hair buns for one character variation.
+    final hairCap = Rect.fromCircle(center: head, radius: r * .83);
+
+    if (style == 2) {
+      for (final side in const [-1.0, 1.0]) {
         final bun = Rect.fromCircle(
-            center: head + Offset(x * r, -r * .48), radius: r * .33);
-        canvas.drawOval(bun, ball(hair, bun));
-      }
-    }
-    // The head throws a little shade on the shirt.
-    canvas.drawOval(oval(head.translate(0, r * .72), 1.0, .34),
-        fill(const Color(0x40000000)));
-    final face = Rect.fromCircle(center: head, radius: r * .8);
-    canvas.drawOval(face, ball(_skin, face));
-    canvas.drawCircle(head, r * .8, line(ink.withValues(alpha: .45), .06));
-
-    final crown = Rect.fromCircle(center: head, radius: r * .84);
-    if (style == 0) {
-      // A cap in the colour of the group.
-      canvas.drawArc(crown, pi, pi, true, ball(colour, crown));
-      canvas.drawArc(
-          crown, pi, pi, true, line(dark.withValues(alpha: .6), .07));
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(oval(head.translate(0, -r * .04), 1.3, .24),
-              Radius.circular(r * .12)),
-          fill(dark));
-    } else {
-      final fringe = Path()
-        ..addArc(crown, pi * .98, pi * 1.04)
-        ..quadraticBezierTo(head.dx + r * .35, head.dy - r * .62,
-            head.dx - r * .1, head.dy - r * .34)
-        ..quadraticBezierTo(head.dx - r * .5, head.dy - r * .12,
-            head.dx - r * .84, head.dy)
-        ..close();
-      canvas.drawPath(fringe, ball(hair, crown));
-      if (style == 1) {
+          center: head + Offset(side * r * .62, -r * .55),
+          radius: r * .27,
+        );
         canvas.drawCircle(
-            head + Offset(r * .42, -r * .7), r * .17, fill(colour));
+            bun.center, bun.width / 2, gradient(hair, bun));
       }
     }
-    canvas.drawCircle(
-        head + Offset(-r * .3, -r * .56), r * .12, fill(Colors.white54));
 
-    final blink = mood == 0 && sin(beat * .7) > .97;
-    for (final x in const [-.29, .29]) {
-      final eye = head + Offset(x * r, r * .17);
+    // Face first, then hair fringe so the fringe remains visible.
+    canvas.drawOval(face, gradient(skin, face));
+    canvas.drawOval(face, stroke(const Color(0x663A2632), .045));
+
+    canvas.drawArc(hairCap, pi, pi, true, gradient(hair, hairCap));
+
+    final fringe = Path()
+      ..moveTo(head.dx - r * .78, head.dy - r * .08)
+      ..quadraticBezierTo(
+          head.dx - r * .48,
+          head.dy - r * .86,
+          head.dx + r * .12,
+          head.dy - r * .72)
+      ..quadraticBezierTo(
+          head.dx + r * .72,
+          head.dy - r * .62,
+          head.dx + r * .78,
+          head.dy - r * .08)
+      ..quadraticBezierTo(
+          head.dx + r * .28,
+          head.dy - r * .36,
+          head.dx - r * .05,
+          head.dy - r * .25)
+      ..quadraticBezierTo(
+          head.dx - r * .42,
+          head.dy - r * .08,
+          head.dx - r * .78,
+          head.dy - r * .08)
+      ..close();
+
+    canvas.drawPath(fringe, gradient(hair, hairCap));
+
+    canvas.drawCircle(
+        head.translate(-r * .25, -r * .36),
+        r * .12,
+        fill(Colors.white.withValues(alpha: .38)));
+
+    // Eyes, eyebrows and expressions.
+    final blink = mood == 0 && sin(beat * .7) > .975;
+
+    for (final side in const [-1.0, 1.0]) {
+      final eye = head + Offset(side * r * .27, r * .12);
+
+      final browStart = eye.translate(-r * .10, -r * .17);
+      final browEnd = eye.translate(r * .10, -r * .19);
+
+      canvas.drawLine(browStart, browEnd, stroke(hair, .075));
+
       if (blink) {
         canvas.drawLine(
-            eye.translate(-r * .12, 0), eye.translate(r * .12, 0),
-            line(ink, .09));
+          eye.translate(-r * .10, 0),
+          eye.translate(r * .10, 0),
+          stroke(ink, .075),
+        );
       } else {
-        canvas.drawOval(oval(eye, .26, .34), fill(ink));
+        final eyeRect = oval(eye, .20, .28);
+        canvas.drawOval(eyeRect, fill(ink));
+
         canvas.drawCircle(
-            eye + Offset(-r * .04, -r * .07), r * .065, fill(Colors.white));
+            eye.translate(-r * .035, -r * .055),
+            r * .045,
+            fill(Colors.white));
       }
-      canvas.drawOval(oval(head + Offset(x * r * 1.75, r * .38), .26, .16),
-          fill(const Color(0x66FF5C7A)));
-      if (mood == 2) {
-        canvas.drawLine(head + Offset(x * r * 1.6, -r * .1),
-            head + Offset(x * r * .5, r * .02), line(ink, .09));
-      }
+
+      canvas.drawOval(
+        oval(head + Offset(side * r * .48, r * .34), .22, .105),
+        fill(const Color(0x44F05D83)),
+      );
     }
-    final mouth = head.translate(0, r * .44);
+
+    // Mouth.
+    final mouth = head.translate(0, r * .40);
+
     if (mood == 0) {
-      canvas.drawArc(oval(mouth.translate(0, -r * .06), .36, .3), .15, pi - .3,
-          false, line(ink, .09));
+      canvas.drawArc(
+        oval(mouth.translate(0, -r * .035), .27, .19),
+        .12,
+        pi - .24,
+        false,
+        stroke(ink, .065),
+      );
     } else {
-      canvas.drawOval(oval(mouth, .2, .24), fill(ink));
+      canvas.drawOval(oval(mouth, .15, .18), fill(ink));
     }
+
+    // Impatient expression.
+    if (mood == 2) {
+      canvas.drawLine(
+        head.translate(-r * .43, -r * .02),
+        head.translate(-r * .18, -r * .09),
+        stroke(ink.withValues(alpha: .8), .055),
+      );
+
+      canvas.drawLine(
+        head.translate(r * .18, -r * .09),
+        head.translate(r * .43, -r * .02),
+        stroke(ink.withValues(alpha: .8), .055),
+      );
+    }
+  }
+
+  static Color _skinFor(int look) {
+    const tones = [
+      Color(0xFFFFD2A6),
+      Color(0xFFE8B58E),
+      Color(0xFFC98765),
+      Color(0xFF9D684F),
+    ];
+
+    return tones[look % tones.length];
   }
 
   static const _skin = Color(0xFFFFD2A6);
