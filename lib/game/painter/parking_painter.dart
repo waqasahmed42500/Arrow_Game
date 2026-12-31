@@ -1,3 +1,4 @@
+
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -7,12 +8,9 @@ import '../models/lot_state.dart';
 import 'board_painter.dart';
 import 'vehicle_sprites.dart';
 
-/// What the parking panel is animating right now.
 class LotStep {
   const LotStep(this.event, this.group);
   final LotEvent event;
-
-  /// The group that boards, for a boarding step.
   final RingGroup? group;
 
   static const arriveMs = 500;
@@ -21,15 +19,12 @@ class LotStep {
   static const shiftMs = 350;
 
   bool get boards => event.type == LotEventType.board;
-
-  /// A bus from the board drives in first; a parked bus is already there.
   bool get arrives => !boards || event.slot < 0;
 
   int get duration =>
       (arrives ? arriveMs : 0) + (boards ? flyMs + leaveMs + shiftMs : 0);
 }
 
-/// The ring of waiting passengers and the row of parking slots below it.
 class ParkingPainter extends CustomPainter {
   ParkingPainter({
     required this.ring,
@@ -50,22 +45,15 @@ class ParkingPainter extends CustomPainter {
   final Map<int, int> lengths;
   final LotStep? step;
   final Animation<double> clock;
-
-  /// Loops all the time, so the waiting people never stand frozen.
   final Animation<double> idle;
-
-  /// How long the front group has been waiting.
   final Stopwatch patience;
 
   static const colourNames = [
     'red', 'blue', 'green', 'yellow', 'purple', 'pink', 'teal', 'orange'
   ];
 
-  /// How many groups are shown on the ring at once.
   static const visible = 7;
 
-  /// Where the groups stand on ring_platform_half.png (1536 x 450), front
-  /// first, running round the loop.
   static const _spots = [
     Offset(768, 355), Offset(525, 288), Offset(325, 236), Offset(170, 145),
     Offset(1366, 145), Offset(1211, 236), Offset(1011, 288),
@@ -77,9 +65,11 @@ class ParkingPainter extends CustomPainter {
     final h = size.height;
     final s = step;
     final t = clock.value * (s?.duration ?? 1);
+
     double phase(double from, double length) => length <= 0
         ? 1
         : ((t - from) / length).clamp(0.0, 1.0).toDouble();
+
     final boards = s?.boards ?? false;
     final arriveLen = (s != null && s.arrives) ? LotStep.arriveMs * 1.0 : 0.0;
     final arriveP = phase(0, arriveLen);
@@ -91,7 +81,6 @@ class ParkingPainter extends CustomPainter {
             LotStep.shiftMs * 1.0)
         : 0.0;
 
-    // The platform fills the top, the parking lane sits under its road.
     final ringH = min(w * .335, h * .72);
     final laneTop = ringH;
     final laneH = h - laneTop;
@@ -102,28 +91,28 @@ class ParkingPainter extends CustomPainter {
     final leftN = slots ~/ 2;
     final slotW = sideW / max(1, slots - leftN);
     final busSide = min(slotW * .95, laneH * .85);
+
     Offset slotCentre(int i) => Offset(
         i < leftN
             ? lane.left + sideW - (leftN - i - .5) * slotW
             : lane.right - sideW + (i - leftN + .5) * slotW,
         lane.center.dy);
-    // Where a bus waits for its passengers, at the foot of the ramp.
+
     final stop = Offset(w / 2, ringH * 1.02);
-    // A parked bus first drives to the stop, then its passengers get in.
     final fromSlot = s != null && s.boards && !s.arrives && s.event.slot >= 0;
     final driveP = fromSlot ? (flyP / .45).clamp(0.0, 1.0).toDouble() : 1.0;
     final getInP =
         fromSlot ? ((flyP - .45) / .55).clamp(0.0, 1.0).toDouble() : flyP;
+
     var busSlot = 0;
     if (s != null) {
       final free = parked.indexOf(null);
       busSlot = s.event.slot >= 0 ? s.event.slot : (free >= 0 ? free : slots ~/ 2);
     }
 
-    // Kept inside the panel, so neither side is cut off.
-    // The crescent sits low, leaving the hollow above it for the sign.
     final ringRect = Rect.fromLTRB(
         0, ringH - min(w * 450 / 1536, ringH * .875), w, ringH);
+
     final platform = VehicleSprites.extras['ring_platform_half']?.$1;
     if (platform != null) {
       canvas.drawImageRect(
@@ -134,41 +123,44 @@ class ParkingPainter extends CustomPainter {
           Paint()..filterQuality = FilterQuality.medium);
     }
 
-    // One road from the gate on the platform down to the parking bays. It is
-    // drawn over the road in the picture, and under the people.
     _road(canvas, w, ringRect.top + ringRect.height * 207 / 450,
         laneTop + laneH * .94, roadTop, roadBottom - w * .044, laneTop);
 
     Offset onPlatform(Offset p) => Offset(
         ringRect.left + p.dx / 1536 * ringRect.width,
         ringRect.top + p.dy / 450 * ringRect.height);
+
     final n = _spots.length;
-    final groups = <(Offset, int, int)>[]; // feet, place in queue, ring index
+    final groups = <(Offset, int, int)>[];
+
     for (var j = 0; j <= n; j++) {
       final index = consumed + j;
       if (index >= ring.length) break;
       if (j == 0 && flyP >= 1) continue;
+
       var pos = max(0.0, j - shiftP);
       if (pos > n - .6) continue;
       pos = min(pos, n - 1.0);
-      // Behind the building they step straight across.
+
       if (pos > 3 && pos < 4) pos = pos.roundToDouble();
+
       final a = pos.floor();
       final b = min(a + 1, n - 1);
       groups.add(
           (onPlatform(Offset.lerp(_spots[a], _spots[b], pos - a)!), j, index));
     }
-    // Far groups first, so that nearer ones stand in front.
+
     groups.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
 
     final waited = patience.elapsed.inSeconds;
+
     for (final (feet, j, index) in groups) {
       final group = ring[index];
       final colour = BoardPainter.colorOf(group.color);
-      // Smaller at the back than at the front.
       final r = w * .035 * (.75 + .45 * feet.dy / ringH);
       final pad =
           Rect.fromCenter(center: feet, width: r * 4.1, height: r * 1.7);
+
       canvas.drawOval(pad, Paint()..color = colour.withValues(alpha: .45));
       canvas.drawOval(
           pad,
@@ -180,29 +172,38 @@ class ParkingPainter extends CustomPainter {
       final count = (group.size / 3).ceil();
       final mood =
           j != 0 || s != null ? 0 : (waited >= 14 ? 2 : (waited >= 7 ? 1 : 0));
+
       final people = <(Offset, double, int)>[];
+
       for (var i = 0; i < count; i++) {
         var at = feet +
             Offset((i - (count - 1) / 2) * r * 1.25,
                 -r * 1.25 + (count == 3 && i == 1 ? r * .45 : 0));
         var radius = r;
+
         if (j == 0 && getInP > 0) {
           const stagger = .6;
           final tt = ((getInP * (1 + stagger)) - i / count * stagger)
               .clamp(0.0, 1.0)
               .toDouble();
+
           if (tt >= 1) continue;
+
           final end = stop;
           final control = Offset.lerp(at, end, .5)! + Offset(0, -trackW * .5);
           final e = Curves.easeIn.transform(tt);
+
           at = at * ((1 - e) * (1 - e)) +
               control * (2 * (1 - e) * e) +
               end * (e * e);
           radius = r * (1 - .4 * e);
         }
+
         people.add((at, radius, i));
       }
+
       people.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
+
       for (final (at, radius, i) in people) {
         _person(canvas, at, radius, colour, mood,
             idle.value * pi * 2 + i * 1.7 + index, index + i);
@@ -214,15 +215,18 @@ class ParkingPainter extends CustomPainter {
       final colour = BoardPainter.colorOf(ring[consumed].color);
       final name = '${colourNames[id][0].toUpperCase()}'
           '${colourNames[id].substring(1)}';
-      // The sign that names the bus wanted next; it stays up all the time.
+
       final shake = s == null && waited >= 7
           ? sin(idle.value * pi * 16) * (waited >= 14 ? 4 : 2)
           : 0.0;
+
       final middle = Offset(w / 2 + shake, w * .06);
       final bright = Color.lerp(colour, Colors.white, .2)!;
+
       final sign = RRect.fromRectAndRadius(
           Rect.fromCenter(center: middle, width: w * .34, height: w * .115),
           Radius.circular(w * .025));
+
       canvas.drawRRect(
           sign.shift(Offset(0, w * .012)), Paint()..color = Colors.black38);
       canvas.drawRRect(sign, Paint()..color = const Color(0xFF17224A));
@@ -232,6 +236,7 @@ class ParkingPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 3
             ..color = const Color(0xFFC9D3E8));
+
       _text(canvas, 'Next Bus:', middle.translate(0, -w * .032), w * .033,
           Colors.white);
       _text(
@@ -243,6 +248,7 @@ class ParkingPainter extends CustomPainter {
           font: Icons.directions_bus_rounded.fontFamily);
       _text(canvas, name, middle.translate(w * .035, w * .022), w * .052,
           bright);
+
       if (flyP < 1) {
         final tip = Offset(w / 2, middle.dy + w * .085);
         canvas.drawPath(
@@ -255,6 +261,7 @@ class ParkingPainter extends CustomPainter {
         );
       }
     }
+
     if (s != null && s.boards && s.event.combo >= 2 && flyP > 0) {
       final fade = (1 - shiftP).clamp(0.0, 1.0).toDouble();
       _text(
@@ -270,10 +277,11 @@ class ParkingPainter extends CustomPainter {
       final area = Rect.fromLTWH(left ? lane.left : lane.right - sideW,
           lane.top + laneH * .06, sideW, laneH * .88);
       final shape = RRect.fromRectAndRadius(area, Radius.circular(w * .025));
-      // A darker copy below makes the slab look raised.
+
       canvas.drawRRect(shape.shift(Offset(0, laneH * .1)),
           Paint()..color = const Color(0xFF6F74AC));
       canvas.drawRRect(shape, Paint()..color = const Color(0xFFB4B9E4));
+
       for (var i = 0; i < 9; i++) {
         canvas.drawRect(
           Rect.fromLTWH(area.left + 6 + i * (area.width - 12) / 9, area.top,
@@ -282,22 +290,27 @@ class ParkingPainter extends CustomPainter {
         );
       }
     }
+
     for (var i = 0; i < slots; i++) {
       final spot = Rect.fromCenter(
           center: slotCentre(i), width: slotW * .86, height: laneH * .92);
+
       canvas.drawRRect(
           RRect.fromRectAndRadius(spot, Radius.circular(slotW * .12)),
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2
             ..color = Colors.white);
+
       final colour = parked[i];
+
       if (colour == null) {
         _text(canvas, 'P', slotCentre(i), busSide * .45, Colors.white70);
         continue;
       }
+
       if (s != null && s.event.slot == i) continue;
-      // A parked bus stays inside its space.
+
       final length = min(lengths[i] ?? 1, 2);
       _bus(canvas, colour, slotCentre(i),
           min(busSide, laneH * (length == 2 ? .6 : .85)),
@@ -305,15 +318,16 @@ class ParkingPainter extends CustomPainter {
     }
 
     if (s == null) return;
+
     final cells = s.event.length;
-    // A long bus waits a little lower, so it does not hide the people.
     final halt = stop.translate(0, busSide * (cells * _shrink(cells) - 1) / 2);
     final below = Offset(w / 2, h + busSide * 2);
     final gate = Offset(w / 2, lane.center.dy);
+
     if (!s.boards) {
-      // Up the road, then sideways into its space.
       final target = slotCentre(busSlot);
       final v = Curves.easeInOut.transform(arriveP);
+
       if (v < .5) {
         _bus(canvas, s.event.color, Offset.lerp(below, gate, v * 2)!, busSide,
             length: cells);
@@ -326,9 +340,9 @@ class ParkingPainter extends CustomPainter {
                 : (target.dx < gate.dx ? Direction.left : Direction.right));
       }
     } else if (leaveP > 0) {
-      // Full, so it drives off into the station.
       final v = Curves.easeIn.transform(leaveP);
       if (v >= 1) return;
+
       canvas.saveLayer(
           null, Paint()..color = Colors.black.withValues(alpha: 1 - v));
       _bus(canvas, s.event.color,
@@ -339,6 +353,7 @@ class ParkingPainter extends CustomPainter {
     } else if (fromSlot && driveP < 1) {
       final start = slotCentre(busSlot);
       final v = Curves.easeInOut.transform(driveP);
+
       if (v < .5) {
         _bus(canvas, s.event.color, Offset.lerp(start, gate, v * 2)!, busSide,
             length: cells,
@@ -355,19 +370,21 @@ class ParkingPainter extends CustomPainter {
     }
   }
 
-  /// Narrow at the far end and wide at the near one, with raised kerbs.
   void _road(Canvas canvas, double w, double top, double bottom, double narrow,
       double wide, double arrowTop) {
     final mid = w / 2;
+
     Path shape(double extra) => Path()
       ..moveTo(mid - narrow / 2 - extra, top)
       ..lineTo(mid + narrow / 2 + extra, top)
       ..lineTo(mid + wide / 2 + extra, bottom)
       ..lineTo(mid - wide / 2 - extra, bottom)
       ..close();
+
     canvas.drawPath(shape(w * .022).shift(Offset(0, w * .012)),
         Paint()..color = const Color(0xFF5E6488));
     canvas.drawPath(shape(w * .022), Paint()..color = const Color(0xFFDDE1F0));
+
     canvas.drawPath(
       shape(0),
       Paint()
@@ -377,14 +394,17 @@ class ParkingPainter extends CustomPainter {
           colors: [Color(0xFF767C8C), Color(0xFF4C5163)],
         ).createShader(Rect.fromLTRB(0, top, w, bottom)),
     );
+
     final arrow = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = w * .009
       ..color = Colors.white70;
+
     for (var i = 0; i < 3; i++) {
       final y = arrowTop + (bottom - arrowTop) * (.12 + .27 * i);
       final half = w * (.02 + .006 * i);
+
       canvas.drawPath(
           Path()
             ..moveTo(mid - half, y + half * .7)
@@ -396,9 +416,9 @@ class ParkingPainter extends CustomPainter {
 
   void _bus(Canvas canvas, int colour, Offset centre, double side,
       {Direction facing = Direction.up, int length = 1}) {
-    // Longer vehicles are drawn a bit narrower so that they fit a space.
     final cell = side * _shrink(length);
     final along = Offset(facing.dc.toDouble(), facing.dr.toDouble());
+
     canvas.drawOval(
       Rect.fromCenter(
           center: centre.translate(0, side * .34),
@@ -406,6 +426,7 @@ class ParkingPainter extends CustomPainter {
           height: side * .2),
       Paint()..color = Colors.black26,
     );
+
     BoardPainter.paintBody(
       canvas,
       Arrow(
@@ -424,15 +445,17 @@ class ParkingPainter extends CustomPainter {
   static double _shrink(int length) =>
       const [1.0, .76, .63, .54][length.clamp(1, 4) - 1];
 
-
-  /// Polished, friendly 2.5D passenger with clearer silhouette and layered details.
+  // Passenger design: clothing matches the bus colour.
   void _person(Canvas canvas, Offset at, double r, Color colour, int mood,
       double beat, int look) {
     final bob =
         sin(beat * (mood == 2 ? 1.7 : 1.0)) * r * (mood == 2 ? .13 : .055);
     final top = at.translate(0, bob);
+
     const ink = Color(0xFF30283B);
-    final dark = Color.lerp(colour, const Color(0xFF252744), .58)!;
+
+    // Keep the original bus colour instead of shifting it towards purple.
+    final dark = Color.lerp(colour, Colors.black, .22)!;
     final light = Color.lerp(colour, Colors.white, .32)!;
     final skin = _skinFor(look);
 
@@ -460,6 +483,14 @@ class ParkingPainter extends CustomPainter {
         stops: const [0, .58, 1],
       ).createShader(area);
 
+    Paint clothingGradient(Rect area) => Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [light, colour, dark],
+        stops: const [0, .48, 1],
+      ).createShader(area);
+
     // Ground shadow and shoes.
     canvas.drawOval(
       oval(at.translate(0, r * 1.22), 1.75, .48),
@@ -471,8 +502,7 @@ class ParkingPainter extends CustomPainter {
       final legStart = top + Offset(side * r * .25, r * .56);
       final foot = at + Offset(side * r * .36, r * 1.13);
 
-      canvas.drawLine(
-          legStart, foot, stroke(const Color(0xFF394568), .25));
+      canvas.drawLine(legStart, foot, stroke(const Color(0xFF394568), .25));
 
       final shoe = oval(foot.translate(side * r * .08, r * .04), .56, .28);
       canvas.drawOval(shoe, gradient(const Color(0xFF41445D), shoe));
@@ -484,13 +514,13 @@ class ParkingPainter extends CustomPainter {
       );
     }
 
-    // Jacket body.
+    // Colour-matched jacket.
     final body = RRect.fromRectAndRadius(
       oval(top.translate(0, r * .27), 1.2, .98),
       Radius.circular(r * .34),
     );
 
-    canvas.drawRRect(body, gradient(dark, body.outerRect));
+    canvas.drawRRect(body, clothingGradient(body.outerRect));
     canvas.drawRRect(
         body, stroke(Colors.white.withValues(alpha: .32), .055));
 
@@ -529,10 +559,7 @@ class ParkingPainter extends CustomPainter {
       canvas.drawCircle(
         hand,
         r * .105,
-        gradient(
-          skin,
-          Rect.fromCircle(center: hand, radius: r * .12),
-        ),
+        gradient(skin, Rect.fromCircle(center: hand, radius: r * .12)),
       );
     }
 
@@ -548,6 +575,7 @@ class ParkingPainter extends CustomPainter {
     final hair = hairColours[(look ~/ 3) % hairColours.length];
     final style = look % 4;
     final face = Rect.fromCircle(center: head, radius: r * .77);
+    final hairCap = Rect.fromCircle(center: head, radius: r * .83);
 
     // Ears.
     for (final side in const [-1.0, 1.0]) {
@@ -558,26 +586,56 @@ class ParkingPainter extends CustomPainter {
       canvas.drawOval(ear, gradient(skin, ear));
     }
 
-    // Hair buns for one character variation.
-    final hairCap = Rect.fromCircle(center: head, radius: r * .83);
+    // Face.
+    canvas.drawOval(face, gradient(skin, face));
+    canvas.drawOval(face, stroke(const Color(0x663A2632), .045));
 
-    if (style == 2) {
+    // Four distinct hairstyles.
+    if (style == 0) {
+      // Short rounded hair.
+      canvas.drawArc(hairCap, pi, pi, true, gradient(hair, hairCap));
+    } else if (style == 1) {
+      // Side-swept longer hair.
+      final sideHair = Path()
+        ..moveTo(head.dx - r * .78, head.dy - r * .1)
+        ..quadraticBezierTo(head.dx - r * .8, head.dy - r * .9,
+            head.dx + r * .1, head.dy - r * .8)
+        ..quadraticBezierTo(head.dx + r * .9, head.dy - r * .65,
+            head.dx + r * .78, head.dy + r * .55)
+        ..quadraticBezierTo(head.dx + r * .48, head.dy + r * .15,
+            head.dx + r * .48, head.dy - r * .25)
+        ..quadraticBezierTo(head.dx, head.dy - r * .5,
+            head.dx - r * .78, head.dy - r * .1)
+        ..close();
+
+      canvas.drawPath(sideHair, gradient(hair, hairCap));
+    } else if (style == 2) {
+      // Twin buns.
       for (final side in const [-1.0, 1.0]) {
         final bun = Rect.fromCircle(
           center: head + Offset(side * r * .62, -r * .55),
           radius: r * .27,
         );
-        canvas.drawCircle(
-            bun.center, bun.width / 2, gradient(hair, bun));
+        canvas.drawCircle(bun.center, bun.width / 2, gradient(hair, bun));
       }
+      canvas.drawArc(hairCap, pi, pi, true, gradient(hair, hairCap));
+    } else {
+      // Cap with visible brim.
+      final cap = Rect.fromCenter(
+        center: head.translate(0, -r * .45),
+        width: r * 1.65,
+        height: r * .65,
+      );
+
+      canvas.drawOval(cap, gradient(hair, cap));
+      canvas.drawLine(
+        head.translate(-r * .8, -r * .2),
+        head.translate(r * .8, -r * .2),
+        stroke(Color.lerp(hair, Colors.white, .25)!, .09),
+      );
     }
 
-    // Face first, then hair fringe so the fringe remains visible.
-    canvas.drawOval(face, gradient(skin, face));
-    canvas.drawOval(face, stroke(const Color(0x663A2632), .045));
-
-    canvas.drawArc(hairCap, pi, pi, true, gradient(hair, hairCap));
-
+    // Front fringe.
     final fringe = Path()
       ..moveTo(head.dx - r * .78, head.dy - r * .08)
       ..quadraticBezierTo(
@@ -614,7 +672,6 @@ class ParkingPainter extends CustomPainter {
 
     for (final side in const [-1.0, 1.0]) {
       final eye = head + Offset(side * r * .27, r * .12);
-
       final browStart = eye.translate(-r * .10, -r * .17);
       final browEnd = eye.translate(r * .10, -r * .19);
 
@@ -657,7 +714,6 @@ class ParkingPainter extends CustomPainter {
       canvas.drawOval(oval(mouth, .15, .18), fill(ink));
     }
 
-    // Impatient expression.
     if (mood == 2) {
       canvas.drawLine(
         head.translate(-r * .43, -r * .02),
@@ -684,16 +740,13 @@ class ParkingPainter extends CustomPainter {
     return tones[look % tones.length];
   }
 
-  static const _skin = Color(0xFFFFD2A6);
-
   void _text(
       Canvas canvas, String value, Offset centre, double size, Color colour,
       {String? font}) {
     final painter = TextPainter(
       text: TextSpan(
         text: value,
-        style:
-            TextStyle(
+        style: TextStyle(
             fontFamily: font,
             fontSize: size,
             fontWeight: FontWeight.w900,
@@ -701,6 +754,7 @@ class ParkingPainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
+
     painter.paint(
         canvas, centre - Offset(painter.width / 2, painter.height / 2));
     painter.dispose();
