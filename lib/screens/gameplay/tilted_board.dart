@@ -13,7 +13,7 @@ class TiltedBoard extends StatelessWidget {
   final Widget child;
 
   /// How far it leans. 0 is flat; more than .25 starts to look odd.
-  static const _tilt = .23;
+  static const _tilt = .24;
 
   @override
   Widget build(BuildContext context) => AspectRatio(

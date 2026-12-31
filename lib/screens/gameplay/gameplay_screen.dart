@@ -26,6 +26,7 @@ import 'parking_panel.dart';
 import 'police_helper.dart';
 import 'premium_card.dart';
 import 'tilted_board.dart';
+import 'win_popup.dart';
 import 'power_tutorial.dart';
 import '../daily/daily_screen.dart';
 
@@ -230,9 +231,22 @@ class _GameplayScreenState extends State<GameplayScreen>
                       _play(context, game),
                       if (_banner != null) _bannerView(),
                       if (game.status == GameStatus.paused ||
-                          game.status == GameStatus.won ||
                           game.status == GameStatus.failed)
                         _overlay(context, game),
+                      if (game.status == GameStatus.won)
+                        Positioned.fill(
+                          child: WinPopup(
+                            stars: game.stars,
+                            combo: game.bestCombo,
+                            bonus: (game.bestCombo > 1 ? game.bestCombo * 3 : 0) +
+                                _pace.bonusCoins,
+                            nextLabel: widget.daily ? 'Done' : 'Next level',
+                            onNext: widget.daily
+                                ? () => Navigator.pop(context)
+                                : _next,
+                            onExit: () => Navigator.pop(context),
+                          ),
+                        ),
                       if (game.status == GameStatus.won)
                         const Positioned.fill(child: ConfettiBurst()),
                     ],
