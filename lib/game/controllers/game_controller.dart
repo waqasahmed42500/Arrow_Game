@@ -139,14 +139,17 @@ class GameController extends ChangeNotifier {
           return MoveOutcome.parkingFull;
         }
         _commit(result.board, left: result.arrow);
+        break;
 
       case MoveOutcome.cracked:
         _commit(result.board);
+        break;
 
       case MoveOutcome.blocked:
         hearts--;
         if (hearts <= 0) status = GameStatus.failed;
         notifyListeners();
+        break;
 
       case MoveOutcome.locked:
       case MoveOutcome.parkingFull:
