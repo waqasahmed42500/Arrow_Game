@@ -96,9 +96,6 @@ class LevelSolver {
     final key = _stateKey(board, consumed, waiting);
     if (_dead.contains(key)) return false;
 
-    final front =
-        consumed < _ring.length ? _ring[consumed].color : null;
-
     final moves = _engine.validMoves(board);
     if (moves.isEmpty) {
       _dead.add(key);
@@ -128,9 +125,12 @@ class LevelSolver {
       }
 
       final priorities = {for (final cell in moves) cell: priority(cell)};
-      moves.sort(
-        (a, b) => priorities[a]!.compareTo(priorities[b]!),
-      );
+      moves.sort((a, b) {
+        final aIced = board.arrows[a]!.iced;
+        final bIced = board.arrows[b]!.iced;
+        if (aIced != bIced) return aIced ? -1 : 1;
+        return priorities[a]!.compareTo(priorities[b]!);
+      });
     }
 
     for (final cell in moves) {
