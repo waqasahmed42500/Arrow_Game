@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/arrow.dart';
 import '../models/lot_state.dart';
 import 'board_painter.dart';
+import 'vehicle_sprites.dart';
 
 /// What the parking panel is animating right now.
 class LotStep {
@@ -14,9 +15,9 @@ class LotStep {
   /// The group that boards, for a boarding step.
   final RingGroup? group;
 
-  static const arriveMs = 300;
-  static const flyMs = 550;
-  static const leaveMs = 250;
+  static const arriveMs = 500;
+  static const flyMs = 700;
+  static const leaveMs = 350;
   static const shiftMs = 350;
 
   bool get boards => event.type == LotEventType.board;
@@ -35,6 +36,7 @@ class ParkingPainter extends CustomPainter {
     required this.consumed,
     required this.slots,
     required this.parked,
+    this.lengths = const {},
     required this.step,
     required this.clock,
     required this.idle,
@@ -45,6 +47,7 @@ class ParkingPainter extends CustomPainter {
   final int consumed;
   final int slots;
   final List<int?> parked;
+  final Map<int, int> lengths;
   final LotStep? step;
   final Animation<double> clock;
 
@@ -71,7 +74,15 @@ class ParkingPainter extends CustomPainter {
   ];
 
   /// How many groups are shown on the ring at once.
-  static const visible = 12;
+  static const visible = 11;
+
+  /// Where the groups stand on ring_platform.png (1536 x 672), front first,
+  /// running round the loop.
+  static const _spots = [
+    Offset(768, 522), Offset(565, 500), Offset(370, 466), Offset(200, 392),
+    Offset(128, 278), Offset(285, 140), Offset(1250, 140), Offset(1408, 278),
+    Offset(1336, 392), Offset(1166, 466), Offset(971, 500),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -93,262 +104,311 @@ class ParkingPainter extends CustomPainter {
             LotStep.shiftMs * 1.0)
         : 0.0;
 
-    final panel =
-        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(w * .06));
-    canvas.drawRRect(panel, Paint()..color = const Color(0x33FFFFFF));
-
-    // Layout. Only the lower half of the ring is on screen: the loop is as
-    // big as before, but its upper half sits above the panel and is clipped.
-    final trackW = h / 3.25;
-    final laneH = trackW;
+    // The platform fills the top, the parking lane sits under its road.
+    final laneH = h * .23;
+    final trackW = laneH;
     final laneTop = h - laneH;
-    final ringBottom = trackW * 2;
-    final r = trackW * 1.25;
-    final centreY = trackW * .25;
-    final cl = Rect.fromLTRB(w * .08 + trackW / 2, centreY - r,
-        w * .92 - trackW / 2, centreY + r);
-    final path = Path()
-      ..moveTo(cl.center.dx, cl.bottom)
-      ..lineTo(cl.right - r, cl.bottom)
-      ..arcTo(
-          Rect.fromCircle(center: Offset(cl.right - r, cl.center.dy), radius: r),
-          pi / 2,
-          -pi,
-          false)
-      ..lineTo(cl.left + r, cl.top)
-      ..arcTo(
-          Rect.fromCircle(center: Offset(cl.left + r, cl.center.dy), radius: r),
-          -pi / 2,
-          -pi,
-          false)
-      ..close();
-    canvas.save();
-    canvas.clipRRect(panel);
-    final metric = path.computeMetrics().first;
-    final length = metric.length;
-    final slotLen = length / visible;
-
-    final lane = Rect.fromLTWH(w * .04, laneTop, w * .92, laneH);
-    final slotW = lane.width / slots;
-    final busSide = min(slotW * .9, laneH * .85);
-    Offset slotCentre(int i) =>
-        Offset(lane.left + (i + .5) * slotW, lane.center.dy);
+    final ringH = laneTop;
+    final lane = Rect.fromLTRB(w * .02, laneTop, w * .98, h);
+    final roadTop = w * .14, roadBottom = w * .18;
+    final sideW = (lane.width - roadBottom) / 2;
+    final leftN = slots ~/ 2;
+    final slotW = sideW / max(1, slots - leftN);
+    final busSide = min(slotW * .95, laneH * .85);
+    Offset slotCentre(int i) => Offset(
+        i < leftN
+            ? lane.left + sideW - (leftN - i - .5) * slotW
+            : lane.right - sideW + (i - leftN + .5) * slotW,
+        lane.center.dy);
+    // Where a bus waits for its passengers, at the foot of the ramp.
+    final stop = Offset(w / 2, ringH * .95);
+    // A parked bus first drives to the stop, then its passengers get in.
+    final fromSlot = s != null && s.boards && !s.arrives && s.event.slot >= 0;
+    final driveP = fromSlot ? (flyP / .45).clamp(0.0, 1.0).toDouble() : 1.0;
+    final getInP =
+        fromSlot ? ((flyP - .45) / .55).clamp(0.0, 1.0).toDouble() : flyP;
     var busSlot = 0;
     if (s != null) {
       final free = parked.indexOf(null);
       busSlot = s.event.slot >= 0 ? s.event.slot : (free >= 0 ? free : slots ~/ 2);
     }
 
-    // The track: an island in the middle, a rim, the surface and a dashed line.
-    final island = RRect.fromRectAndRadius(cl.deflate(trackW / 2 + 8),
-        Radius.circular(max(0.0, r - trackW / 2 - 8)));
-    canvas.drawRRect(
-      island,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x66FFFFFF), Color(0x22FFFFFF)],
-        ).createShader(island.outerRect),
-    );
-    for (final (extra, colour) in const [
-      (16.0, Color(0xFF7C82C4)),
-      (8.0, Color(0xFF9EA3D6)),
-      (0.0, Color(0xFFE9EBFB)),
-    ]) {
-      canvas.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = trackW + extra
-            ..color = colour);
-    }
-    final dash = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = const Color(0x22000000);
-    for (var d = 0.0; d < length; d += slotLen / 2) {
-      canvas.drawPath(metric.extractPath(d, d + slotLen / 5), dash);
+    // Kept inside the panel, so neither side is cut off.
+    final ringRect = Rect.fromLTRB(0, 0, w, ringH);
+    final platform = VehicleSprites.extras['ring_platform']?.$1;
+    if (platform != null) {
+      canvas.drawImageRect(
+          platform,
+          Rect.fromLTWH(
+              0, 0, platform.width.toDouble(), platform.height.toDouble()),
+          ringRect,
+          Paint()..filterQuality = FilterQuality.medium);
     }
 
-    // Passenger groups, front group first.
-    final personSize = min(trackW * .19, slotLen * .18);
-    for (var j = 0; j <= visible; j++) {
+    Offset onPlatform(Offset p) => Offset(
+        ringRect.left + p.dx / 1536 * ringRect.width, p.dy / 672 * ringH);
+    final n = _spots.length;
+    final groups = <(Offset, int, int)>[]; // feet, place in queue, ring index
+    for (var j = 0; j <= n; j++) {
       final index = consumed + j;
       if (index >= ring.length) break;
-      if (j == visible && shiftP <= 0) break;
       if (j == 0 && flyP >= 1) continue;
-      final pos = j - shiftP;
-      final d = ((pos / visible) * length) % length;
-      final tangent = metric.getTangentForOffset(d)!;
-      final u = tangent.vector;
+      var pos = max(0.0, j - shiftP);
+      if (pos > n - .6) continue;
+      pos = min(pos, n - 1.0);
+      // Behind the building they step straight across.
+      if (pos > 5 && pos < 6) pos = pos.roundToDouble();
+      final a = pos.floor();
+      final b = min(a + 1, n - 1);
+      groups.add(
+          (onPlatform(Offset.lerp(_spots[a], _spots[b], pos - a)!), j, index));
+    }
+    // Far groups first, so that nearer ones stand in front.
+    groups.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
+
+    final waited = patience.elapsed.inSeconds;
+    for (final (feet, j, index) in groups) {
       final group = ring[index];
       final colour = BoardPainter.colorOf(group.color);
-
-      canvas.save();
-      canvas.translate(tangent.position.dx, tangent.position.dy);
-      canvas.rotate(atan2(u.dy, u.dx));
-      final pill = RRect.fromRectAndRadius(
-          Rect.fromCenter(
-              center: Offset.zero, width: slotLen * .92, height: trackW * .92),
-          Radius.circular(trackW * .3));
-      canvas.drawRRect(pill, Paint()..color = colour.withValues(alpha: .35));
-      canvas.drawRRect(
-          pill,
+      // Smaller at the back than at the front.
+      final r = w * .034 * (.75 + .45 * feet.dy / ringH);
+      final pad =
+          Rect.fromCenter(center: feet, width: r * 4.1, height: r * 1.7);
+      canvas.drawOval(pad, Paint()..color = colour.withValues(alpha: .45));
+      canvas.drawOval(
+          pad,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = j == 0 ? 3.5 : 1.5
-            ..color = j == 0 ? Colors.white : colour.withValues(alpha: .8));
-      canvas.restore();
+            ..strokeWidth = j == 0 ? 3 : 1.5
+            ..color = j == 0 ? Colors.white : colour);
 
-      // One big person for every three seats: 1, 2 or 3 of them, so each
-      // face is easy to see. The middle one stands a little in front.
       final count = (group.size / 3).ceil();
-      // 0 calm, 1 wondering, 2 angry. Only the front group loses patience.
-      final waited = patience.elapsed.inSeconds;
-      final mood = j != 0 || s != null ? 0 : (waited >= 14 ? 2 : (waited >= 7 ? 1 : 0));
+      final mood =
+          j != 0 || s != null ? 0 : (waited >= 14 ? 2 : (waited >= 7 ? 1 : 0));
       final people = <(Offset, double, int)>[];
       for (var i = 0; i < count; i++) {
-        final lx = (i - (count - 1) / 2) * personSize * 1.65;
-        final ly = count == 3 && i == 1 ? personSize * .45 : 0.0;
-        var at = tangent.position + u * lx + Offset(0, ly);
-        var radius = personSize;
-        if (j == 0 && flyP > 0) {
+        var at = feet +
+            Offset((i - (count - 1) / 2) * r * 1.2,
+                -r * 1.25 + (count == 3 && i == 1 ? r * .45 : 0));
+        var radius = r;
+        if (j == 0 && getInP > 0) {
           const stagger = .6;
-          final tt = ((flyP * (1 + stagger)) - i / count * stagger)
+          final tt = ((getInP * (1 + stagger)) - i / count * stagger)
               .clamp(0.0, 1.0)
               .toDouble();
           if (tt >= 1) continue;
-          final end = slotCentre(busSlot);
-          final control = Offset.lerp(at, end, .5)! + Offset(0, -trackW * .4);
+          final end = stop;
+          final control = Offset.lerp(at, end, .5)! + Offset(0, -trackW * .5);
           final e = Curves.easeIn.transform(tt);
           at = at * ((1 - e) * (1 - e)) +
               control * (2 * (1 - e) * e) +
               end * (e * e);
-          radius = personSize * (1 - .5 * e);
+          radius = r * (1 - .4 * e);
         }
         people.add((at, radius, i));
       }
       people.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
       for (final (at, radius, i) in people) {
         _person(canvas, at, radius, colour, mood,
-            idle.value * pi * 2 + i * 1.7 + index);
+            idle.value * pi * 2 + i * 1.7 + index, index + i);
       }
     }
 
-    // Counter in the middle and a pointer in the colour of the front group.
-    final left = ring.length - consumed - (flyP >= 1 ? 1 : 0);
-    // A bus icon with the number, and in plain words what it counts.
-    const ink = Color(0xFF4F54A3);
-    _text(canvas, String.fromCharCode(Icons.directions_bus_rounded.codePoint),
-        Offset(w / 2 - trackW * .3, trackW * .34), trackW * .42, ink,
-        font: Icons.directions_bus_rounded.fontFamily);
-    _text(canvas, '$left', Offset(w / 2 + trackW * .24, trackW * .34),
-        trackW * .46, ink);
-    final waited = patience.elapsed.inSeconds;
-    if (s == null && waited >= 7 && consumed < ring.length) {
-      final name = colourNames[ring[consumed].color % colourNames.length];
-      final angry = waited >= 14;
-      _bubble(
+    if (consumed < ring.length) {
+      final id = ring[consumed].color % colourNames.length;
+      final colour = BoardPainter.colorOf(ring[consumed].color);
+      final name = '${colourNames[id][0].toUpperCase()}'
+          '${colourNames[id].substring(1)}';
+      // The sign that names the bus wanted next; it stays up all the time.
+      final middle = Offset(w / 2, ringH * .40);
+      final bright = Color.lerp(colour, Colors.white, .2)!;
+      final sign = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: middle, width: w * .39, height: w * .12),
+          Radius.circular(w * .025));
+      canvas.drawRRect(
+          sign.shift(Offset(0, w * .012)), Paint()..color = Colors.black38);
+      canvas.drawRRect(sign, Paint()..color = const Color(0xFF17224A));
+      canvas.drawRRect(
+          sign,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..color = const Color(0xFFC9D3E8));
+      _text(canvas, 'Next Bus:', middle.translate(0, -w * .032), w * .033,
+          Colors.white);
+      _text(
           canvas,
-          angry
-              ? _hurryLines[ring[consumed].color % _hurryLines.length]
-              : 'Where is the $name bus?',
-          Offset(w / 2, trackW * .76 + (angry ? sin(idle.value * pi * 16) * 2 : 0)),
-          trackW * .2,
-          BoardPainter.colorOf(ring[consumed].color));
-    } else {
-      _text(canvas, left == 1 ? 'bus to fill' : 'buses to fill',
-          Offset(w / 2, trackW * .73), trackW * .2, const Color(0xFF6B70AE));
+          String.fromCharCode(Icons.directions_bus_rounded.codePoint),
+          middle.translate(-w * .12, w * .022),
+          w * .06,
+          bright,
+          font: Icons.directions_bus_rounded.fontFamily);
+      _text(canvas, name, middle.translate(w * .035, w * .022), w * .052,
+          bright);
+      if (s == null && waited >= 7) {
+        final angry = waited >= 14;
+        _bubble(
+            canvas,
+            angry ? _hurryLines[id] : 'Where is the ${colourNames[id]} bus?',
+            Offset(w / 2,
+                ringH * .575 + (angry ? sin(idle.value * pi * 16) * 2 : 0)),
+            w * .027,
+            colour);
+      }
+      if (flyP < 1 && waited < 7) {
+        final tip = Offset(w / 2, ringH * .59);
+        canvas.drawPath(
+          Path()
+            ..moveTo(tip.dx - w * .022, tip.dy - w * .016)
+            ..lineTo(tip.dx + w * .022, tip.dy - w * .016)
+            ..lineTo(tip.dx, tip.dy + w * .008)
+            ..close(),
+          Paint()..color = colour,
+        );
+      }
     }
     if (s != null && s.boards && s.event.combo >= 2 && flyP > 0) {
       final fade = (1 - shiftP).clamp(0.0, 1.0).toDouble();
       _text(
         canvas,
         'COMBO x${s.event.combo}',
-        Offset(w * .7, trackW * (.6 - .25 * flyP)),
-        trackW * .26,
+        Offset(w * .72, ringH * (.62 - .12 * flyP)),
+        w * .045,
         const Color(0xFFFFB300).withValues(alpha: fade),
       );
     }
-    if (consumed < ring.length && flyP < 1) {
-      final tip = Offset(cl.center.dx, ringBottom + trackW * .2);
-      canvas.drawCircle(
-        tip.translate(0, -trackW * .1),
-        trackW * .35,
-        Paint()
-          ..color = BoardPainter.colorOf(ring[consumed].color).withValues(alpha: .55)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, trackW * .25),
-      );
-      canvas.drawPath(
-        Path()
-          ..moveTo(tip.dx - trackW * .22, tip.dy - trackW * .18)
-          ..lineTo(tip.dx + trackW * .22, tip.dy - trackW * .18)
-          ..lineTo(tip.dx, tip.dy)
-          ..close(),
-        Paint()..color = BoardPainter.colorOf(ring[consumed].color),
-      );
-    }
 
-    canvas.restore();
-
-    // Parking lane with a red and white kerb along the top.
-    final laneShape = RRect.fromRectAndRadius(lane, Radius.circular(w * .04));
-    canvas.save();
-    canvas.clipRRect(laneShape);
-    canvas.drawRect(
-      lane,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFA9AEDD), Color(0xFFC9CDF0)],
-        ).createShader(lane),
-    );
-    for (var i = 0; i < 24; i++) {
-      canvas.drawRect(
-        Rect.fromLTWH(lane.left + i * lane.width / 24, lane.top,
-            lane.width / 24, laneH * .07),
-        Paint()..color = i.isEven ? const Color(0xFFE53935) : Colors.white,
-      );
+    _road(canvas, w, ringH * .99, h, roadTop, roadBottom);
+    for (final left in const [true, false]) {
+      final area = Rect.fromLTWH(left ? lane.left : lane.right - sideW,
+          lane.top + laneH * .06, sideW, laneH * .88);
+      final shape = RRect.fromRectAndRadius(area, Radius.circular(w * .025));
+      // A darker copy below makes the slab look raised.
+      canvas.drawRRect(shape.shift(Offset(0, laneH * .1)),
+          Paint()..color = const Color(0xFF6F74AC));
+      canvas.drawRRect(shape, Paint()..color = const Color(0xFFB4B9E4));
+      for (var i = 0; i < 9; i++) {
+        canvas.drawRect(
+          Rect.fromLTWH(area.left + 6 + i * (area.width - 12) / 9, area.top,
+              (area.width - 12) / 9, laneH * .07),
+          Paint()..color = i.isEven ? const Color(0xFFE53935) : Colors.white,
+        );
+      }
     }
-    canvas.restore();
     for (var i = 0; i < slots; i++) {
       final spot = Rect.fromCenter(
-          center: slotCentre(i), width: slotW * .88, height: laneH * .86);
+          center: slotCentre(i), width: slotW * .86, height: laneH * .7);
       canvas.drawRRect(
           RRect.fromRectAndRadius(spot, Radius.circular(slotW * .12)),
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2
-            ..color = Colors.white70);
+            ..color = Colors.white);
       final colour = parked[i];
       if (colour == null) {
-        _text(canvas, 'P', slotCentre(i), busSide * .45, Colors.white38);
+        _text(canvas, 'P', slotCentre(i), busSide * .45, Colors.white70);
         continue;
       }
-      final animated = s != null &&
-          i == busSlot &&
-          ((boards && s.event.slot == i) || (!boards && s.event.slot == i));
-      if (animated) continue;
-      _bus(canvas, colour, slotCentre(i), busSide);
+      if (s != null && s.event.slot == i) continue;
+      _bus(canvas, colour, slotCentre(i), busSide,
+          length: lengths[i] ?? 1);
     }
 
-    // The bus that is arriving, loading or leaving.
-    if (s != null) {
+    if (s == null) return;
+    final cells = s.event.length;
+    // A long bus waits a little lower, so it does not hide the people.
+    final halt = stop.translate(0, busSide * (cells * _shrink(cells) - 1) / 2);
+    final below = Offset(w / 2, h + busSide * 2);
+    final gate = Offset(w / 2, lane.center.dy);
+    if (!s.boards) {
+      // Up the road, then sideways into its space.
       final target = slotCentre(busSlot);
-      final offscreen = w + busSide;
-      var x = target.dx;
-      if (s.arrives && arriveP < 1) {
-        x = offscreen + (target.dx - offscreen) * Curves.easeOut.transform(arriveP);
-      } else if (leaveP > 0) {
-        x = target.dx + (offscreen - target.dx) * Curves.easeIn.transform(leaveP);
+      final v = Curves.easeInOut.transform(arriveP);
+      if (v < .5) {
+        _bus(canvas, s.event.color, Offset.lerp(below, gate, v * 2)!, busSide,
+            length: cells);
+      } else {
+        _bus(canvas, s.event.color, Offset.lerp(gate, target, v * 2 - 1)!,
+            busSide,
+            length: cells,
+            facing: v >= 1
+                ? Direction.up
+                : (target.dx < gate.dx ? Direction.left : Direction.right));
       }
-      _bus(canvas, s.event.color, Offset(x, target.dy), busSide);
+    } else if (leaveP > 0) {
+      // Full, so it drives off into the station.
+      final v = Curves.easeIn.transform(leaveP);
+      if (v >= 1) return;
+      canvas.saveLayer(
+          null, Paint()..color = Colors.black.withValues(alpha: 1 - v));
+      _bus(canvas, s.event.color,
+          Offset.lerp(halt, Offset(w / 2, ringH * .66), v)!,
+          busSide * (1.15 - .55 * v),
+          length: cells);
+      canvas.restore();
+    } else if (fromSlot && driveP < 1) {
+      final start = slotCentre(busSlot);
+      final v = Curves.easeInOut.transform(driveP);
+      if (v < .5) {
+        _bus(canvas, s.event.color, Offset.lerp(start, gate, v * 2)!, busSide,
+            length: cells,
+            facing: start.dx < gate.dx ? Direction.right : Direction.left);
+      } else {
+        _bus(canvas, s.event.color, Offset.lerp(gate, halt, v * 2 - 1)!,
+            busSide * (1 + .15 * (v * 2 - 1)),
+            length: cells);
+      }
+    } else {
+      final v = s.arrives ? Curves.easeOut.transform(arriveP) : 1.0;
+      _bus(canvas, s.event.color, Offset.lerp(below, halt, v)!, busSide * 1.15,
+          length: cells);
     }
   }
 
-  void _bus(Canvas canvas, int colour, Offset centre, double side) {
+  /// Narrow at the far end and wide at the near one, with raised kerbs.
+  void _road(Canvas canvas, double w, double top, double bottom, double narrow,
+      double wide) {
+    final mid = w / 2;
+    Path shape(double extra) => Path()
+      ..moveTo(mid - narrow / 2 - extra, top)
+      ..lineTo(mid + narrow / 2 + extra, top)
+      ..lineTo(mid + wide / 2 + extra, bottom)
+      ..lineTo(mid - wide / 2 - extra, bottom)
+      ..close();
+    canvas.drawPath(shape(w * .022).shift(Offset(0, w * .012)),
+        Paint()..color = const Color(0xFF5E6488));
+    canvas.drawPath(shape(w * .022), Paint()..color = const Color(0xFFDDE1F0));
+    canvas.drawPath(
+      shape(0),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF767C8C), Color(0xFF4C5163)],
+        ).createShader(Rect.fromLTRB(0, top, w, bottom)),
+    );
+    final arrow = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = w * .009
+      ..color = Colors.white70;
+    for (var i = 0; i < 3; i++) {
+      final y = top + (bottom - top) * (.3 + .26 * i);
+      final half = w * (.02 + .006 * i);
+      canvas.drawPath(
+          Path()
+            ..moveTo(mid - half, y + half * .7)
+            ..lineTo(mid, y)
+            ..lineTo(mid + half, y + half * .7),
+          arrow);
+    }
+  }
+
+  void _bus(Canvas canvas, int colour, Offset centre, double side,
+      {Direction facing = Direction.up, int length = 1}) {
+    // Longer vehicles are drawn a bit narrower so that they fit a space.
+    final cell = side * _shrink(length);
+    final along = Offset(facing.dc.toDouble(), facing.dr.toDouble());
     canvas.drawOval(
       Rect.fromCenter(
           center: centre.translate(0, side * .34),
@@ -361,22 +421,26 @@ class ParkingPainter extends CustomPainter {
       Arrow(
           id: 0,
           cell: 0,
-          direction: Direction.up,
+          direction: facing,
           colorIndex: colour,
-          length: 1),
-      centre - Offset(side / 2, side / 2),
-      side,
+          length: length),
+      centre -
+          Offset(cell / 2, cell / 2) +
+          along * (cell * (length - 1) / 2),
+      cell,
     );
   }
+
+  static double _shrink(int length) =>
+      const [1.0, .76, .63, .54][length.clamp(1, 4) - 1];
 
   /// A little rounded person standing at [at]. The shirt and cap show the
   /// bus colour they are waiting for.
   void _person(Canvas canvas, Offset at, double r, Color colour, int mood,
-      double beat) {
+      double beat, int look) {
     final bob = sin(beat * (mood + 1)) * r * (mood == 2 ? .2 : .09);
     final top = at.translate(0, bob);
     final dark = Color.lerp(colour, Colors.black, .35)!;
-    final light = Color.lerp(colour, Colors.white, .3)!;
     Paint limb(Color c, double width) => Paint()
       ..color = c
       ..strokeWidth = r * width
@@ -409,22 +473,43 @@ class ParkingPainter extends CustomPainter {
     canvas.drawRRect(body, Paint()..color = dark);
     canvas.drawRRect(body.deflate(r * .09), Paint()..color = colour);
 
-    final head = top.translate(0, -r * .65);
-    canvas.drawCircle(head, r * .6, Paint()..color = _skin);
-    // Cap with a small shine for a rounded, 3D feel.
-    canvas.drawArc(Rect.fromCircle(center: head, radius: r * .64), pi, pi, true,
-        Paint()..color = colour);
-    canvas.drawCircle(head + Offset(-r * .24, -r * .36), r * .13,
-        Paint()..color = light);
+    final head = top.translate(0, -r * .72);
+    const hairs = [Color(0xFF4E342E), Color(0xFF212121), Color(0xFFB5651D)];
+    final hair = Paint()..color = hairs[look % hairs.length];
+    canvas.drawCircle(head.translate(0, -r * .1), r * .74, hair);
+    canvas.drawCircle(head.translate(0, r * .06), r * .66, Paint()..color = _skin);
+    // A fringe, with a shine for a rounded, 3D feel.
+    canvas.drawArc(
+        Rect.fromCircle(center: head.translate(0, -r * .04), radius: r * .7),
+        pi * 1.05,
+        pi * .9,
+        false,
+        hair);
+    canvas.drawCircle(head + Offset(-r * .26, -r * .55), r * .11,
+        Paint()..color = Colors.white38);
     final ink = Paint()..color = const Color(0xFF263238);
-    for (final x in const [-.22, .22]) {
-      canvas.drawCircle(head + Offset(x * r, r * .12), r * .09, ink);
+    for (final x in const [-.24, .24]) {
+      canvas.drawCircle(head + Offset(x * r, r * .08), r * .11, ink);
+      canvas.drawCircle(head + Offset(x * r * 1.75, r * .28), r * .12,
+          Paint()..color = const Color(0x55FF5252));
       if (mood == 2) {
-        canvas.drawLine(head + Offset(x * r * 1.7, -r * .1),
-            head + Offset(x * r * .4, r * .03), limb(ink.color, .09));
+        canvas.drawLine(head + Offset(x * r * 1.7, -r * .14),
+            head + Offset(x * r * .4, 0), limb(ink.color, .09));
       }
     }
-    canvas.drawCircle(head + Offset(0, r * .36), r * (mood == 0 ? .07 : .11), ink);
+    if (mood == 0) {
+      canvas.drawArc(
+          Rect.fromCircle(center: head.translate(0, r * .24), radius: r * .2),
+          .2,
+          pi - .4,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = r * .09
+            ..color = ink.color);
+    } else {
+      canvas.drawCircle(head + Offset(0, r * .38), r * .12, ink);
+    }
   }
 
   static const _skin = Color(0xFFFFD2A6);

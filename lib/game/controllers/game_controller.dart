@@ -12,7 +12,8 @@ import '../solver/level_solver.dart';
 enum GameStatus { playing, paused, won, stuck, failed }
 
 class _Snapshot {
-  _Snapshot(this.board, this.consumed, this.parked, this.combo);
+  _Snapshot(this.board, this.consumed, this.parked, this.combo, this.lengths);
+  final Map<int, int> lengths;
   final BoardState board;
   final int consumed;
   final List<int?> parked;
@@ -45,6 +46,7 @@ class GameController extends ChangeNotifier {
   final GameEngine engine = const GameEngine();
   final List<_Snapshot> _history = [];
   final List<LotEvent> _events = [];
+  Map<int, int> parkedLength = {};
 
   BoardState _board;
   List<int?> parked;
@@ -124,28 +126,30 @@ class GameController extends ChangeNotifier {
   }
 
   void _commit(BoardState next, {Arrow? left}) {
-    _history.add(_Snapshot(_board, consumed, List.of(parked), combo));
+    _history.add(_Snapshot(
+        _board, consumed, List.of(parked), combo, Map.of(parkedLength)));
     _board = next;
     moves++;
     hintCell = null;
-    if (left != null) _settle(left.colorIndex);
+    if (left != null) _settle(left.colorIndex, left.length);
     _refreshStatus();
     notifyListeners();
   }
 
   /// A bus of [color] has just left the board.
-  void _settle(int color) {
+  void _settle(int color, int length) {
     if (ring.isEmpty) return;
     if (consumed < ring.length && ring[consumed].color == color) {
       combo++;
       bestCombo = max(bestCombo, combo);
-      _events.add(LotEvent.board(color, -1, combo));
+      _events.add(LotEvent.board(color, -1, combo, length));
       consumed++;
     } else {
       combo = 0;
       final slot = parked.indexOf(null);
       parked[slot] = color;
-      _events.add(LotEvent.park(color, slot));
+      parkedLength[slot] = length;
+      _events.add(LotEvent.park(color, slot, length));
     }
     // Parked buses whose colour has reached the front board at once.
     while (consumed < ring.length) {
@@ -155,7 +159,8 @@ class GameController extends ChangeNotifier {
       parked[slot] = null;
       combo++;
       bestCombo = max(bestCombo, combo);
-      _events.add(LotEvent.board(want, slot, combo));
+      _events.add(
+          LotEvent.board(want, slot, combo, parkedLength[slot] ?? 1));
       consumed++;
     }
   }
@@ -218,7 +223,8 @@ class GameController extends ChangeNotifier {
   void addSlot() {
     slots++;
     parked = [...parked, null];
-    _events.add(LotEvent.reset(consumed, List.of(parked)));
+    _events.add(
+        LotEvent.reset(consumed, List.of(parked), Map.of(parkedLength)));
     _refreshStatus();
     notifyListeners();
   }
@@ -233,12 +239,14 @@ class GameController extends ChangeNotifier {
     _board = back.board;
     consumed = back.consumed;
     parked = List.of(back.parked);
+    parkedLength = Map.of(back.lengths);
     while (parked.length < slots) {
       parked.add(null);
     }
     combo = back.combo;
     hintCell = null;
-    _events.add(LotEvent.reset(consumed, List.of(parked)));
+    _events.add(
+        LotEvent.reset(consumed, List.of(parked), Map.of(parkedLength)));
     _refreshStatus();
     notifyListeners();
   }
@@ -267,7 +275,7 @@ class GameController extends ChangeNotifier {
       if (i < 0) continue;
       ring.insert(at, ring.removeAt(i));
       parked[slot] = null;
-      _events.add(LotEvent.board(color, slot));
+      _events.add(LotEvent.board(color, slot, 1, parkedLength[slot] ?? 1));
       at++;
     }
     consumed = at;
@@ -369,6 +377,7 @@ class GameController extends ChangeNotifier {
     bestCombo = 0;
     deadEnd = false;
     parked = List<int?>.filled(slots, null, growable: true);
+    parkedLength = {};
     hintCell = null;
     status = GameStatus.playing;
     _events.add(LotEvent.reset(0, List.of(parked)));

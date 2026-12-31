@@ -32,6 +32,7 @@ class _ParkingPanelState extends State<ParkingPanel>
   int _consumed = 0;
   LotStep? _step;
   bool _running = false;
+  Map<int, int> _lengths = {};
   Timer? _talk;
 
   /// 0: quiet so far, 1: asked where the bus is, 2: told us to hurry.
@@ -100,6 +101,7 @@ class _ParkingPanelState extends State<ParkingPanel>
         setState(() {
           _consumed = event.consumed;
           _slots = List.of(event.parked);
+          _lengths = Map.of(event.lengths);
           _step = null;
         });
         continue;
@@ -108,7 +110,10 @@ class _ParkingPanelState extends State<ParkingPanel>
       if (boards) _patience.reset();
       final step = LotStep(event, boards ? widget.game.ring[_consumed] : null);
       setState(() {
-        if (!boards) _slots[event.slot] = event.color;
+        if (!boards) {
+          _slots[event.slot] = event.color;
+          _lengths[event.slot] = event.length;
+        }
         _step = step;
       });
       final speed = _queue.isNotEmpty ? .5 : 1.0;
@@ -134,7 +139,7 @@ class _ParkingPanelState extends State<ParkingPanel>
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
       final height =
-          min(box.maxWidth * .45, MediaQuery.sizeOf(context).height * .22);
+          min(box.maxWidth * .6, MediaQuery.sizeOf(context).height * .275);
       return SizedBox(
         height: height,
         width: double.infinity,
@@ -144,6 +149,7 @@ class _ParkingPanelState extends State<ParkingPanel>
             consumed: _consumed,
             slots: widget.game.slots,
             parked: List.of(_slots),
+            lengths: Map.of(_lengths),
             step: _step,
             clock: _clock,
             idle: _idle,
