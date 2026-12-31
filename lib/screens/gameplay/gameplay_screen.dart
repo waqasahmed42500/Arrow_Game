@@ -177,12 +177,12 @@ class _GameplayScreenState extends State<GameplayScreen>
             ? 0
             : DateTime.now().difference(startedAt).inSeconds;
 
-        progress.recordLevelPerformance(
+              progress.recordLevelPerformance(
           LevelPerformance(
-            level: number,
+            levelNumber: number,
             durationSeconds: durationSeconds,
             expectedDurationSeconds: _expectedDuration(number),
-            attempts: (_fails[number] ?? 0) + 1,
+            failedAttempts: game.failedAttempts,
             restarts: game.restartCount,
             blockedMoves: game.blockedMoves,
             parkingFullEvents: game.parkingFullEvents,
@@ -190,9 +190,11 @@ class _GameplayScreenState extends State<GameplayScreen>
             undosUsed: game.undosUsed,
             bombsUsed: game.bombsUsed,
             shufflesUsed: game.shufflesUsed,
-            officerUsed: game.officerUsed,
+            trafficOfficerUsed: game.officerUsed,
             heartsRemaining: game.hearts,
             completed: true,
+            assisted: assisted(),
+            recordedAtEpochMs: DateTime.now().millisecondsSinceEpoch,
           ),
         );
       }
