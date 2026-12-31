@@ -38,10 +38,8 @@ class ProgressService extends ChangeNotifier {
   bool music = true;
   bool adsRemoved = false;
 
-  /// The free first visit of the traffic officer has been used.
   bool policeTried = false;
 
-  /// Levels failed in a row, and levels won with every heart in a row.
   int failStreak = 0;
   int flawlessStreak = 0;
 
@@ -56,7 +54,6 @@ class ProgressService extends ChangeNotifier {
 
   static const _skillEvaluator = PlayerSkillEvaluator();
 
-  /// Loads saved progress. A missing or damaged save starts fresh.
   static Future<ProgressService> open() async {
     final service = ProgressService._(
       await SharedPreferences.getInstance(),
@@ -74,7 +71,7 @@ class ProgressService extends ChangeNotifier {
 
         (data['stars'] as Map<String, dynamic>? ?? {}).forEach(
           (level, stars) {
-            _stars[int.parse(level)] = stars as int;
+            _stars[int.parse(level)] = (stars as num).toInt();
           },
         );
 
@@ -82,7 +79,7 @@ class ProgressService extends ChangeNotifier {
 
         for (final item in PowerUp.values) {
           _items[item] =
-              items[item.name] as int? ?? _startItems[item]!;
+              (items[item.name] as num?)?.toInt() ?? _startItems[item]!;
         }
 
         ownedThemes
@@ -90,17 +87,19 @@ class ProgressService extends ChangeNotifier {
           ..addAll((data['owned'] as List? ?? [0]).cast<int>())
           ..add(0);
 
-        coins = data['coins'] as int? ?? 0;
-        theme = data['theme'] as int? ?? 0;
+        coins = (data['coins'] as num?)?.toInt() ?? 0;
+        theme = (data['theme'] as num?)?.toInt() ?? 0;
 
         if (!ownedThemes.contains(theme) ||
-            theme >= GameBackground.all.length) {
+            theme >= GameBackground.all.length ||
+            theme < 0) {
           theme = 0;
         }
 
-        claimedMilestones = data['milestones'] as int? ?? 0;
-        _giftDay = data['giftDay'] as int? ?? 0;
-        _dailyDay = data['dailyDay'] as int? ?? 0;
+        claimedMilestones =
+            (data['milestones'] as num?)?.toInt() ?? 0;
+        _giftDay = (data['giftDay'] as num?)?.toInt() ?? 0;
+        _dailyDay = (data['dailyDay'] as num?)?.toInt() ?? 0;
 
         haptics = data['haptics'] as bool? ?? true;
         sound = data['sound'] as bool? ?? true;
@@ -108,8 +107,9 @@ class ProgressService extends ChangeNotifier {
         adsRemoved = data['adsRemoved'] as bool? ?? false;
 
         policeTried = data['policeTried'] as bool? ?? false;
-        failStreak = data['failStreak'] as int? ?? 0;
-        flawlessStreak = data['flawlessStreak'] as int? ?? 0;
+        failStreak = (data['failStreak'] as num?)?.toInt() ?? 0;
+        flawlessStreak =
+            (data['flawlessStreak'] as num?)?.toInt() ?? 0;
 
         AudioService.instance.soundOn = sound;
         if (!music) AudioService.instance.setMusic(false);
@@ -130,17 +130,29 @@ class ProgressService extends ChangeNotifier {
 
       if (decoded is! List) return;
 
+      final records = <LevelPerformance>[];
+
+      for (final item in decoded) {
+        if (item is! Map) continue;
+
+        try {
+          records.add(
+            LevelPerformance.fromJson(
+              Map<String, dynamic>.from(item),
+            ),
+          );
+        } catch (error) {
+          debugPrint('Skipping invalid performance record: $error');
+        }
+      }
+
+      records.sort(
+        (a, b) => a.recordedAtEpochMs.compareTo(b.recordedAtEpochMs),
+      );
+
       _performanceHistory
         ..clear()
-        ..addAll(
-          decoded
-              .whereType<Map>()
-              .map(
-                (item) => LevelPerformance.fromJson(
-                  Map<String, dynamic>.from(item),
-                ),
-              ),
-        );
+        ..addAll(records);
 
       if (_performanceHistory.length > _maxPerformanceRecords) {
         _performanceHistory.removeRange(
@@ -217,18 +229,13 @@ class ProgressService extends ChangeNotifier {
 
   int count(PowerUp item) => _items[item]!;
 
-  /// Read-only copy of normal level performance history.
   List<LevelPerformance> get performanceHistory =>
       List.unmodifiable(_performanceHistory);
 
-  /// Current player skill evaluation.
   SkillEvaluation get skillEvaluation =>
       _skillEvaluator.evaluate(_performanceHistory);
 
-  /// Difficulty adjustment for upcoming normal levels.
-  ///
-  /// Existing streak logic is retained during the first few samples.
-  /// After enough performance records, the evaluator takes priority.
+  /// Difficulty adjustment applies to upcoming normal levels only.
   int get paceAdjust {
     if (_performanceHistory.length >=
         PlayerSkillEvaluator.minimumSamples) {
@@ -241,16 +248,15 @@ class ProgressService extends ChangeNotifier {
     return 0;
   }
 
-  /// Store one normal-level result for adaptive difficulty.
-  ///
-  /// Daily challenges must not be added to this history.
+  /// Store one result for a completed normal level.
+  /// Tutorial levels and daily challenges must not be recorded here.
   void recordLevelPerformance(LevelPerformance performance) {
-    if (performance.level <= 5) return;
+    if (performance.levelNumber <= 5 || !performance.completed) {
+      return;
+    }
 
-    // Replace a previous result for the same level instead of
-    // allowing retries to inflate the player's performance history.
     _performanceHistory.removeWhere(
-      (item) => item.level == performance.level,
+      (item) => item.levelNumber == performance.levelNumber,
     );
 
     _performanceHistory.add(performance);
@@ -266,7 +272,6 @@ class ProgressService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Clears adaptive history without deleting normal game progress.
   void resetPerformanceHistory() {
     _performanceHistory.clear();
     _savePerformance();
@@ -304,8 +309,11 @@ class ProgressService extends ChangeNotifier {
     return true;
   }
 
-  /// Selects a theme, buying it first if needed.
   bool chooseTheme(int index) {
+    if (index < 0 || index >= GameBackground.all.length) {
+      return false;
+    }
+
     if (!ownedThemes.contains(index)) {
       final price = GameBackground.all[index].price;
       if (coins < price) return false;
@@ -404,7 +412,9 @@ class ProgressService extends ChangeNotifier {
   void reset() {
     _stars.clear();
 
-    _items.addAll(_startItems);
+    _items
+      ..clear()
+      ..addAll(_startItems);
 
     ownedThemes
       ..clear()
@@ -413,8 +423,17 @@ class ProgressService extends ChangeNotifier {
     coins = theme = claimedMilestones = _giftDay = _dailyDay = 0;
     failStreak = flawlessStreak = 0;
 
+    policeTried = false;
+    haptics = true;
+    sound = true;
+    music = true;
+    adsRemoved = false;
+
     _performanceHistory.clear();
     _savePerformance();
+
+    AudioService.instance.soundOn = true;
+    AudioService.instance.setMusic(true);
 
     notifyListeners();
   }
