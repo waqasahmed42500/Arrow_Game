@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../game/controllers/game_controller.dart';
 import '../../game/models/lot_state.dart';
@@ -22,6 +24,8 @@ class ParkingPanel extends StatefulWidget {
 
 class _ParkingPanelState extends State<ParkingPanel>
     with TickerProviderStateMixin {
+  static const _backgroundAsset = 'assets/images/passenger_bg.png';
+
   final Queue<LotEvent> _queue = Queue();
   late final AnimationController _clock = AnimationController(vsync: this);
   late final AnimationController _idle = AnimationController(
@@ -34,6 +38,7 @@ class _ParkingPanelState extends State<ParkingPanel>
   bool _running = false;
   Map<int, int> _lengths = {};
   Timer? _talk;
+  ui.Image? _background;
 
   /// 0: quiet so far, 1: asked where the bus is, 2: told us to hurry.
   int _said = 0;
@@ -44,6 +49,25 @@ class _ParkingPanelState extends State<ParkingPanel>
     widget.game.addListener(_onGame);
     _talk = Timer.periodic(
         const Duration(milliseconds: 500), (_) => _speakUp());
+    _loadBackground();
+  }
+
+  /// Loads the scenery behind the passengers. The game still works without it.
+  Future<void> _loadBackground() async {
+    try {
+      final data = await rootBundle.load(_backgroundAsset);
+      final codec = await ui.instantiateImageCodec(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      if (!mounted) {
+        frame.image.dispose();
+        return;
+      }
+      setState(() => _background = frame.image);
+    } catch (error) {
+      debugPrint('Could not load $_backgroundAsset: $error');
+    }
   }
 
   /// Says the line in the speech bubble, once each time it appears.
@@ -77,6 +101,7 @@ class _ParkingPanelState extends State<ParkingPanel>
     AudioService.instance.hush();
     _clock.dispose();
     _idle.dispose();
+    _background?.dispose();
     super.dispose();
   }
 
@@ -139,7 +164,7 @@ class _ParkingPanelState extends State<ParkingPanel>
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
       final height =
-          min(box.maxWidth * .47, MediaQuery.sizeOf(context).height * .225);
+          min(box.maxWidth * .55, MediaQuery.sizeOf(context).height * .26);
       return SizedBox(
         height: height,
         width: double.infinity,
@@ -154,6 +179,7 @@ class _ParkingPanelState extends State<ParkingPanel>
             clock: _clock,
             idle: _idle,
             patience: _patience,
+            background: _background,
           ),
         ),
       );
