@@ -1,4 +1,3 @@
-
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -88,13 +87,11 @@ class GameController extends ChangeNotifier {
 
   BoardState get board => _board;
 
-  double get progress =>
-      _board.total == 0 ? 1 : _board.cleared / _board.total;
+  double get progress => _board.total == 0 ? 1 : _board.cleared / _board.total;
 
   int get stars => hearts.clamp(1, maxHearts).toInt();
 
-  int? get frontColor =>
-      consumed < ring.length ? ring[consumed].color : null;
+  int? get frontColor => consumed < ring.length ? ring[consumed].color : null;
 
   bool get _hasSlot => parked.contains(null);
 
@@ -106,15 +103,12 @@ class GameController extends ChangeNotifier {
       _parkingEmpty;
 
   bool get moveLimitReached =>
-      dailyMode &&
-      dailyMoveLimit != null &&
-      moves >= dailyMoveLimit!;
+      dailyMode && dailyMoveLimit != null && moves >= dailyMoveLimit!;
 
-  int get remainingMoves => dailyMoveLimit == null
-      ? 0
-      : max(0, dailyMoveLimit! - moves);
+  int get remainingMoves =>
+      dailyMoveLimit == null ? 0 : max(0, dailyMoveLimit! - moves);
 
-  bool get _canLeave(Arrow arrow) =>
+  bool _canLeave(Arrow arrow) =>
       ring.isEmpty || arrow.colorIndex == frontColor || _hasSlot;
 
   bool _playable(Arrow arrow) => arrow.iced || _canLeave(arrow);
@@ -279,8 +273,8 @@ class GameController extends ChangeNotifier {
     } else if (_board.isCleared) {
       status = GameStatus.stuck;
     } else if (!engine.validMoves(_board).any(
-      (cell) => _playable(_board.arrows[cell]!),
-    )) {
+          (cell) => _playable(_board.arrows[cell]!),
+        )) {
       status = GameStatus.stuck;
     } else {
       status = GameStatus.playing;
@@ -358,8 +352,7 @@ class GameController extends ChangeNotifier {
   void undo() {
     if (dailyMode) return;
 
-    final allowed =
-        status == GameStatus.playing || status == GameStatus.stuck;
+    final allowed = status == GameStatus.playing || status == GameStatus.stuck;
 
     if (!allowed || undos <= 0 || _history.isEmpty) return;
 
@@ -399,8 +392,7 @@ class GameController extends ChangeNotifier {
   bool callPolice() {
     if (dailyMode) return false;
 
-    final allowed =
-        status == GameStatus.playing || status == GameStatus.stuck;
+    final allowed = status == GameStatus.playing || status == GameStatus.stuck;
 
     if (!allowed || policeUsed || !parked.any((p) => p != null)) {
       return false;
@@ -444,15 +436,11 @@ class GameController extends ChangeNotifier {
   bool useBomb(int cell) {
     if (dailyMode) return false;
 
-    final allowed =
-        status == GameStatus.playing || status == GameStatus.stuck;
+    final allowed = status == GameStatus.playing || status == GameStatus.stuck;
 
     final target = _board.occupant(cell);
 
-    if (!allowed ||
-        bombs <= 0 ||
-        target == null ||
-        !_canLeave(target)) {
+    if (!allowed || bombs <= 0 || target == null || !_canLeave(target)) {
       return false;
     }
 
@@ -472,8 +460,7 @@ class GameController extends ChangeNotifier {
   void shuffle() {
     if (dailyMode) return;
 
-    final allowed =
-        status == GameStatus.playing || status == GameStatus.stuck;
+    final allowed = status == GameStatus.playing || status == GameStatus.stuck;
 
     if (!allowed || shuffles <= 0) return;
 

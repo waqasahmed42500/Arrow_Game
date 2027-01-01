@@ -66,14 +66,16 @@ class ParkingPainter extends CustomPainter {
 
   static const visible = 7;
 
+  // Passenger foot anchors follow the platform depth:
+  // rear row sits farther back, while front row stays near the road.
   static const _spots = [
-    Offset(768, 355),
-    Offset(525, 296),
-    Offset(320, 232),
-    Offset(125, 140),
-    Offset(1411, 140),
-    Offset(1216, 232),
-    Offset(1011, 296),
+    Offset(768, 330),
+    Offset(525, 275), // Left second: 30 neeche
+    Offset(290, 200), // Left upper: 20 neeche
+    Offset(145, 95), // Far left: 13 neeche
+    Offset(1395, 95), // Far right: 13 neeche
+    Offset(1245, 200), // Right upper: 20 neeche
+    Offset(1011, 275), // Right second: 30 neeche
   ];
 
   @override
@@ -259,6 +261,14 @@ class ParkingPainter extends CustomPainter {
       w,
       ringH,
     );
+
+    // Apply one subtle perspective correction to the complete platform,
+    // road mouth and passenger layer so every passenger remains grounded.
+    canvas.save();
+    canvas.translate(w / 2, ringH * .52);
+    canvas.rotate(-.010);
+    canvas.scale(1, .96);
+    canvas.translate(-w / 2, -ringH * .52);
 
     // Scenery behind the passengers.
     _scene(
@@ -449,6 +459,8 @@ class ParkingPainter extends CustomPainter {
         }
       }
     }
+
+    canvas.restore();
 
     // Next bus indicator.
     if (consumed < ring.length) {
