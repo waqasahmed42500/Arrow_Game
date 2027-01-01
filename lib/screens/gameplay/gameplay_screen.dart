@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
@@ -10,8 +11,9 @@ import 'package:vibration/vibration.dart';
 
 import '../../app/theme.dart';
 import '../../game/controllers/game_controller.dart';
-import '../../game/generator/difficulty_director.dart';
+import '../../game/daily/daily_challenge.dart';
 import '../../game/generator/level_generator.dart';
+import '../../game/generator/difficulty_director.dart';
 import '../../game/logic/game_engine.dart';
 import '../../game/logic/player_performance.dart';
 import '../../game/models/arrow.dart';
@@ -22,6 +24,7 @@ import '../../services/progress/progress_service.dart';
 import '../../widgets/animations/confetti_burst.dart';
 import '../../widgets/buttons/glossy_button.dart';
 import '../../widgets/picture_background.dart';
+import '../../widgets/popups/game_popup.dart';
 import 'hud_widgets.dart';
 import 'parking_panel.dart';
 import 'police_helper.dart';
@@ -29,14 +32,23 @@ import 'premium_card.dart';
 import 'tilted_board.dart';
 import 'win_popup.dart';
 import 'power_tutorial.dart';
-import '../daily/daily_screen.dart';
-import '../../widgets/popups/game_popup.dart';
 
-Level _generate((int, bool, int) request) => const LevelGenerator()
-    .generate(request.$1, eased: request.$2, adjust: request.$3);
+Level _generate((int, bool, int) request) =>
+    const LevelGenerator().generate(
+      request.$1,
+      eased: request.$2,
+      adjust: request.$3,
+    );
+
+Level _generateDaily(DailyChallenge challenge) =>
+    const LevelGenerator().generateDaily(challenge);
 
 class GameplayScreen extends StatefulWidget {
-  const GameplayScreen({super.key, this.startLevel = 1, this.daily = false});
+  const GameplayScreen({
+    super.key,
+    this.startLevel = 1,
+    this.daily = false,
+  });
 
   final int startLevel;
   final bool daily;
@@ -48,30 +60,35 @@ class GameplayScreen extends StatefulWidget {
 class _GameplayScreenState extends State<GameplayScreen>
     with TickerProviderStateMixin {
   late final _shake = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 300));
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  );
 
-  late int _number = widget.daily ? DailyScreen.level : widget.startLevel;
+  late int _number = widget.startLevel;
+
   GameController? _game;
+  DailyChallenge? _dailyChallenge;
+
   final List<ExitingBus> _exiting = [];
+
   int? _shaking;
   bool _bombMode = false;
   bool _alert = false;
   String? _banner;
+
   Timer? _bannerTimer;
+  Timer? _alertTimer;
+
   Pace _pace = Pace.medium;
 
-  /// Time starts when the generated level becomes playable.
   DateTime? _levelStartedAt;
 
-  /// True once a rewarded ad has helped on this level.
   bool _assisted = false;
   bool _police = false;
-  Timer? _alertTimer;
+  bool _ease = false;
+
   int _alertId = 0;
   final Map<int, int> _fails = {};
-
-  /// The level after a rewarded ad is one tier easier.
-  bool _ease = false;
 
   @override
   void initState() {
@@ -81,34 +98,55 @@ class _GameplayScreenState extends State<GameplayScreen>
 
   Future<void> _load() async {
     final old = _game;
+
     setState(() {
       _game = null;
+
       for (final bus in _exiting) {
         bus.controller.dispose();
       }
+
       _exiting.clear();
       _bombMode = false;
+      _alert = false;
     });
 
-    await Future<void>.delayed(const Duration(milliseconds: 60));
+    await Future<void>.delayed(
+      const Duration(milliseconds: 60),
+    );
+
     old?.dispose();
 
     if (!mounted) return;
 
     final eased = _ease;
     _ease = false;
+
     _assisted = false;
     _police = false;
 
-    final adjust =
-        widget.daily ? 0 : context.read<ProgressService>().paceAdjust;
+    final progress = context.read<ProgressService>();
 
-    final level = await compute(_generate, (_number, eased, adjust));
+    final challenge = widget.daily
+        ? DailyChallenge.forDate()
+        : null;
+
+    final level = widget.daily
+        ? await compute(_generateDaily, challenge!)
+        : await compute(
+            _generate,
+            (
+              _number,
+              eased,
+              progress.paceAdjust,
+            ),
+          );
 
     if (!mounted) return;
 
-    final progress = context.read<ProgressService>();
-    final number = _number;
+    final moveLimit = challenge?.moveLimitFor(
+      level.solution.length,
+    );
 
     final game = GameController(
       level.board,
@@ -118,8 +156,12 @@ class _GameplayScreenState extends State<GameplayScreen>
       undos: progress.count(PowerUp.undo),
       bombs: progress.count(PowerUp.bomb),
       shuffles: progress.count(PowerUp.shuffle),
+      dailyMode: widget.daily,
+      dailyMoveLimit: moveLimit,
+      dailyHeartLimit: challenge?.heartLimit,
     );
 
+    _dailyChallenge = challenge;
     _levelStartedAt = DateTime.now();
 
     var last = game.status;
@@ -135,52 +177,66 @@ class _GameplayScreenState extends State<GameplayScreen>
           AudioService.instance.play(Sfx.win);
         }
 
-        if (last == GameStatus.won || last == GameStatus.failed) {
-          final line = last == GameStatus.won ? 'win' : 'fail';
+        if (last == GameStatus.won ||
+            last == GameStatus.failed) {
+          final line = last == GameStatus.won
+              ? 'win'
+              : 'fail';
 
-          // After the jingle, so the two don't talk over each other.
-          Future.delayed(const Duration(milliseconds: 900), () {
-            if (mounted && game.status == last) {
-              AudioService.instance.speak(line);
-            }
-          });
+          Future.delayed(
+            const Duration(milliseconds: 900),
+            () {
+              if (mounted && game.status == last) {
+                AudioService.instance.speak(line);
+              }
+            },
+          );
         }
 
         if (last == GameStatus.failed) {
           AudioService.instance.play(Sfx.fail);
-          _fails[number] = (_fails[number] ?? 0) + 1;
-          progress.noteFail();
+
+          _fails[_number] = (_fails[_number] ?? 0) + 1;
+
+          if (!widget.daily) {
+            progress.noteFail();
+          }
         }
       }
 
-      progress.saveItems({
-        PowerUp.hint: game.hints,
-        PowerUp.undo: game.undos,
-        PowerUp.bomb: game.bombs,
-        PowerUp.shuffle: game.shuffles,
-      });
+      if (!widget.daily) {
+        progress.saveItems({
+          PowerUp.hint: game.hints,
+          PowerUp.undo: game.undos,
+          PowerUp.bomb: game.bombs,
+          PowerUp.shuffle: game.shuffles,
+        });
+      }
 
-      if (game.status != GameStatus.won || rewarded) return;
+      if (game.status != GameStatus.won || rewarded) {
+        return;
+      }
 
       rewarded = true;
 
       if (widget.daily) {
         progress.claimDaily();
       } else {
-        progress.record(number, game.stars);
+        progress.record(_number, game.stars);
 
-        // Record one result per normally completed level.
-        // The ProgressService itself excludes tutorial levels.
         final startedAt = _levelStartedAt;
+
         final durationSeconds = startedAt == null
             ? 0
-            : DateTime.now().difference(startedAt).inSeconds;
+            : DateTime.now()
+                .difference(startedAt)
+                .inSeconds;
 
         progress.recordLevelPerformance(
           LevelPerformance(
-            levelNumber: number,
+            levelNumber: _number,
             durationSeconds: durationSeconds,
-            expectedDurationSeconds: _expectedDuration(number),
+            expectedDurationSeconds: _expectedDuration(_number),
             failedAttempts: game.failedAttempts,
             restarts: game.restartCount,
             blockedMoves: game.blockedMoves,
@@ -193,17 +249,27 @@ class _GameplayScreenState extends State<GameplayScreen>
             heartsRemaining: game.hearts,
             completed: true,
             assisted: assisted(),
-            recordedAtEpochMs: DateTime.now().millisecondsSinceEpoch,
+            recordedAtEpochMs:
+                DateTime.now().millisecondsSinceEpoch,
           ),
+        );
+
+        progress.noteWin(
+          heartsLeft: game.hearts,
+          assisted: assisted(),
         );
       }
 
-      progress.noteWin(heartsLeft: game.hearts, assisted: assisted());
+      final bonus = widget.daily
+          ? 0
+          : (game.bestCombo > 1
+                  ? game.bestCombo * 3
+                  : 0) +
+              level.pace.bonusCoins;
 
-      final bonus =
-          (game.bestCombo > 1 ? game.bestCombo * 3 : 0) + level.pace.bonusCoins;
-
-      if (bonus > 0) progress.addCoins(bonus);
+      if (bonus > 0) {
+        progress.addCoins(bonus);
+      }
     });
 
     _bannerTimer?.cancel();
@@ -211,16 +277,21 @@ class _GameplayScreenState extends State<GameplayScreen>
     setState(() {
       _game = game;
       _pace = level.pace;
-      _banner = _number > 5 ? level.pace.banner : null;
+      _banner = !widget.daily && _number > 5
+          ? level.pace.banner
+          : null;
     });
 
-    _bannerTimer = Timer(const Duration(milliseconds: 3000), () {
-      if (mounted) setState(() => _banner = null);
-    });
+    _bannerTimer = Timer(
+      const Duration(milliseconds: 3000),
+      () {
+        if (mounted) {
+          setState(() => _banner = null);
+        }
+      },
+    );
   }
 
-  /// Approximate expected completion time, scaled gradually by level.
-  /// This is used as one signal, not as the only skill measurement.
   int _expectedDuration(int level) {
     if (level <= 10) return 150;
     if (level <= 25) return 210;
@@ -234,22 +305,31 @@ class _GameplayScreenState extends State<GameplayScreen>
     for (final bus in _exiting) {
       bus.controller.dispose();
     }
+
     _shake.dispose();
     _alertTimer?.cancel();
     _bannerTimer?.cancel();
     _game?.dispose();
+
     super.dispose();
   }
 
   void _tap(GameController game, int cell) {
     final arrow = game.board.occupant(cell);
+
     if (arrow == null) return;
 
     if (_bombMode) {
       setState(() => _bombMode = false);
+
       final used = game.useBomb(cell);
-      AudioService.instance.play(used ? Sfx.exit : Sfx.error);
+
+      AudioService.instance.play(
+        used ? Sfx.exit : Sfx.error,
+      );
+
       if (used) _launch(arrow);
+
       return;
     }
 
@@ -260,7 +340,10 @@ class _GameplayScreenState extends State<GameplayScreen>
     }
 
     if (outcome == MoveOutcome.exited) {
-      AudioService.instance.play(Sfx.exit, rate: 1 + min(game.combo, 6) * .06);
+      AudioService.instance.play(
+        Sfx.exit,
+        rate: 1 + min(game.combo, 6) * .06,
+      );
 
       if (context.read<ProgressService>().haptics) {
         HapticFeedback.lightImpact();
@@ -268,7 +351,8 @@ class _GameplayScreenState extends State<GameplayScreen>
 
       _launch(arrow);
 
-      if (game.ring.isNotEmpty && !game.parked.contains(null)) {
+      if (game.ring.isNotEmpty &&
+          !game.parked.contains(null)) {
         _showAlert();
       }
     } else if (outcome == MoveOutcome.blocked ||
@@ -282,7 +366,9 @@ class _GameplayScreenState extends State<GameplayScreen>
 
       if (context.read<ProgressService>().haptics) {
         if (outcome == MoveOutcome.locked) {
-          Vibration.vibrate(pattern: [0, 90, 70, 140]);
+          Vibration.vibrate(
+            pattern: [0, 90, 70, 140],
+          );
         } else {
           HapticFeedback.heavyImpact();
         }
@@ -299,39 +385,54 @@ class _GameplayScreenState extends State<GameplayScreen>
 
     return Scaffold(
       body: PictureBackground(
-        decoration: context.watch<ProgressService>().background,
+        decoration:
+            context.watch<ProgressService>().background,
         image: 'bg_game',
         opacity: .9,
         child: SafeArea(
           child: game == null
               ? const Center(
-                  child: CircularProgressIndicator(color: Colors.white))
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                  ),
+                )
               : ListenableBuilder(
                   listenable: game,
                   builder: (context, _) => Stack(
                     children: [
                       _play(context, game),
+
                       if (_banner != null) _bannerView(),
+
                       if (game.status == GameStatus.paused ||
                           game.status == GameStatus.failed)
                         _overlay(context, game),
+
                       if (game.status == GameStatus.won)
                         Positioned.fill(
                           child: WinPopup(
                             stars: game.stars,
                             combo: game.bestCombo,
-                            bonus:
-                                (game.bestCombo > 1 ? game.bestCombo * 3 : 0) +
+                            bonus: widget.daily
+                                ? 0
+                                : (game.bestCombo > 1
+                                        ? game.bestCombo * 3
+                                        : 0) +
                                     _pace.bonusCoins,
-                            nextLabel: widget.daily ? 'Done' : 'Next level',
+                            nextLabel: widget.daily
+                                ? 'Done'
+                                : 'Next level',
                             onNext: widget.daily
                                 ? () => Navigator.pop(context)
                                 : _next,
                             onExit: () => Navigator.pop(context),
                           ),
                         ),
+
                       if (game.status == GameStatus.won)
-                        const Positioned.fill(child: ConfettiBurst()),
+                        const Positioned.fill(
+                          child: ConfettiBurst(),
+                        ),
                     ],
                   ),
                 ),
@@ -348,16 +449,82 @@ class _GameplayScreenState extends State<GameplayScreen>
       child: Column(
         children: [
           HudBar(
-            title: widget.daily ? 'DAILY CHALLENGE' : 'LEVEL $_number',
+            title: widget.daily
+                ? 'DAILY CHALLENGE'
+                : 'LEVEL $_number',
             busesLeft: board.arrows.length,
             progress: game.progress,
             hearts: game.hearts,
-            maxHearts: GameController.maxHearts,
+            maxHearts: widget.daily
+                ? _dailyChallenge?.heartLimit ??
+                    GameController.maxHearts
+                : GameController.maxHearts,
             onPause: game.togglePause,
           ),
+
+          if (widget.daily &&
+              game.dailyMoveLimit != null)
+            Padding(
+              padding: const EdgeInsets.only(
+                top: 8,
+                bottom: 5,
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF202943),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: game.remainingMoves <= 3
+                        ? AppColors.red
+                        : const Color(0xFF526181),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.directions_bus_rounded,
+                      color: Color(0xFFFFD477),
+                    ),
+                    const SizedBox(width: 9),
+                    const Expanded(
+                      child: Text(
+                        'MOVES LEFT',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${game.remainingMoves}',
+                      style: TextStyle(
+                        color: game.remainingMoves <= 3
+                            ? AppColors.red
+                            : Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 19,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
           const SizedBox(height: 2),
+
           if (game.ring.isNotEmpty)
-            ParkingPanel(key: ObjectKey(game), game: game),
+            ParkingPanel(
+              key: ObjectKey(game),
+              game: game,
+            ),
+
           Expanded(
             child: Stack(
               children: [
@@ -365,19 +532,37 @@ class _GameplayScreenState extends State<GameplayScreen>
                   child: InteractiveViewer(
                     maxScale: 2.5,
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
+                      padding: const EdgeInsets.fromLTRB(
+                        4,
+                        2,
+                        4,
+                        4,
+                      ),
                       alignment: Alignment.center,
                       child: TiltedBoard(
-                        aspectRatio: board.columns / board.rows,
+                        aspectRatio:
+                            board.columns / board.rows,
                         child: LayoutBuilder(
-                          builder: (context, box) => GestureDetector(
+                          builder: (context, box) =>
+                              GestureDetector(
                             onTapUp: (details) {
-                              final side = box.maxWidth / board.columns;
-                              final col = (details.localPosition.dx ~/ side)
+                              final side =
+                                  box.maxWidth / board.columns;
+
+                              final col = (details
+                                      .localPosition.dx ~/
+                                  side)
                                   .clamp(0, board.columns - 1);
-                              final row = (details.localPosition.dy ~/ side)
+
+                              final row = (details
+                                      .localPosition.dy ~/
+                                  side)
                                   .clamp(0, board.rows - 1);
-                              _tap(game, row * board.columns + col);
+
+                              _tap(
+                                game,
+                                row * board.columns + col,
+                              );
                             },
                             child: CustomPaint(
                               size: Size.infinite,
@@ -395,6 +580,7 @@ class _GameplayScreenState extends State<GameplayScreen>
                     ),
                   ),
                 ),
+
                 if (_alert &&
                     !_police &&
                     game.status == GameStatus.playing &&
@@ -407,12 +593,17 @@ class _GameplayScreenState extends State<GameplayScreen>
                     bottom: 0,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: SizedBox(width: 360, child: _lotAlert(game)),
+                      child: SizedBox(
+                        width: 360,
+                        child: _lotAlert(game),
+                      ),
                     ),
                   )
                 else
                   Positioned(
-                    key: ValueKey('tip $_number ${_message(game)}'),
+                    key: ValueKey(
+                      'tip $_number ${_message(game)}',
+                    ),
                     left: 0,
                     right: 0,
                     bottom: 0,
@@ -421,90 +612,122 @@ class _GameplayScreenState extends State<GameplayScreen>
                       stay: _bombMode || game.deadEnd,
                     ),
                   ),
-                if (game.status == GameStatus.stuck && !_bombMode)
-                  Positioned.fill(child: _stuckOverlay(game)),
-                Positioned(
-                  key: ObjectKey(game),
-                  right: 0,
-                  bottom: 4,
-                  child: PoliceHelper(
-                    game: game,
-                    watchAd: _watchAd,
-                    onShowing: (value) => setState(() => _police = value),
-                    onUsed: () => _assisted = true,
+
+                if (game.status == GameStatus.stuck &&
+                    !_bombMode)
+                  Positioned.fill(
+                    child: _stuckOverlay(game),
                   ),
-                ),
+
+                if (!widget.daily)
+                  Positioned(
+                    key: ObjectKey(game),
+                    right: 0,
+                    bottom: 4,
+                    child: PoliceHelper(
+                      game: game,
+                      watchAd: _watchAd,
+                      onShowing: (value) {
+                        setState(() => _police = value);
+                      },
+                      onUsed: () => _assisted = true,
+                    ),
+                  ),
               ],
             ),
           ),
-          PowerBar(
-            buttons: [
-              PowerButton(
-                icon: Icons.lightbulb,
-                label: 'Hint',
-                count: game.hints,
-                color: AppColors.orange,
-                adWhenEmpty: true,
-                onTap: game.hints > 0
-                    ? () => _withTutorial(PowerUp.hint, game.useHint)
-                    : () => _hintAd(game),
-              ),
-              PowerButton(
-                icon: Icons.undo,
-                label: 'Undo',
-                count: game.undos,
-                color: AppColors.blue,
-                adWhenEmpty: true,
-                onTap: game.undos > 0
-                    ? () => _withTutorial(PowerUp.undo, game.undo)
-                    : () => _powerAd(game.grantUndo),
-              ),
-              PowerButton(
-                icon: Icons.brightness_7,
-                label: 'Bomb',
-                count: game.bombs,
-                color: AppColors.red,
-                active: _bombMode,
-                adWhenEmpty: true,
-                onTap: game.bombs > 0
-                    ? () => _withTutorial(
-                          PowerUp.bomb,
-                          () => setState(() => _bombMode = !_bombMode),
-                        )
-                    : () => _powerAd(game.grantBomb),
-              ),
-              PowerButton(
-                icon: Icons.shuffle,
-                label: 'Shuffle',
-                count: game.shuffles,
-                color: AppColors.purple,
-                adWhenEmpty: true,
-                onTap: game.shuffles > 0
-                    ? () => _withTutorial(PowerUp.shuffle, game.shuffle)
-                    : () => _powerAd(game.grantShuffle),
-              ),
-            ],
-          ),
+
+          if (!widget.daily)
+            PowerBar(
+              buttons: [
+                PowerButton(
+                  icon: Icons.lightbulb,
+                  label: 'Hint',
+                  count: game.hints,
+                  color: AppColors.orange,
+                  adWhenEmpty: true,
+                  onTap: game.hints > 0
+                      ? () => _withTutorial(
+                            PowerUp.hint,
+                            game.useHint,
+                          )
+                      : () => _hintAd(game),
+                ),
+                PowerButton(
+                  icon: Icons.undo,
+                  label: 'Undo',
+                  count: game.undos,
+                  color: AppColors.blue,
+                  adWhenEmpty: true,
+                  onTap: game.undos > 0
+                      ? () => _withTutorial(
+                            PowerUp.undo,
+                            game.undo,
+                          )
+                      : () => _powerAd(game.grantUndo),
+                ),
+                PowerButton(
+                  icon: Icons.brightness_7,
+                  label: 'Bomb',
+                  count: game.bombs,
+                  color: AppColors.red,
+                  active: _bombMode,
+                  adWhenEmpty: true,
+                  onTap: game.bombs > 0
+                      ? () => _withTutorial(
+                            PowerUp.bomb,
+                            () => setState(
+                              () => _bombMode = !_bombMode,
+                            ),
+                          )
+                      : () => _powerAd(game.grantBomb),
+                ),
+                PowerButton(
+                  icon: Icons.shuffle,
+                  label: 'Shuffle',
+                  count: game.shuffles,
+                  color: AppColors.purple,
+                  adWhenEmpty: true,
+                  onTap: game.shuffles > 0
+                      ? () => _withTutorial(
+                            PowerUp.shuffle,
+                            game.shuffle,
+                          )
+                      : () => _powerAd(game.grantShuffle),
+                ),
+              ],
+            ),
         ],
       ),
     );
   }
 
-  Future<void> _withTutorial(PowerUp power, VoidCallback use) async {
-    if (await showPowerTutorialOnce(context, power) && mounted) use();
+  Future<void> _withTutorial(
+    PowerUp power,
+    VoidCallback use,
+  ) async {
+    if (await showPowerTutorialOnce(context, power) &&
+        mounted) {
+      use();
+    }
   }
 
   Widget _stuckOverlay(GameController game) {
-    final full = game.ring.isNotEmpty && !game.parked.contains(null);
+    final full = game.ring.isNotEmpty &&
+        !game.parked.contains(null);
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 300),
-      builder: (_, t, child) => Opacity(opacity: t, child: child),
+      builder: (_, t, child) =>
+          Opacity(opacity: t, child: child),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+          filter: ImageFilter.blur(
+            sigmaX: 5,
+            sigmaY: 5,
+          ),
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(28),
@@ -514,11 +737,14 @@ class _GameplayScreenState extends State<GameplayScreen>
               child: PremiumCard(
                 icon: Icons.block,
                 accent: AppColors.red,
-                title: 'NO MOVES LEFT',
-                message:
-                    'Use Undo, Bomb or Shuffle below, or start the level again.',
+                title: widget.daily
+                    ? 'CHALLENGE BLOCKED'
+                    : 'NO MOVES LEFT',
+                message: widget.daily
+                    ? 'This daily puzzle has no available moves. Try again tomorrow.'
+                    : 'Use Undo, Bomb or Shuffle below, or start the level again.',
                 actions: [
-                  if (full)
+                  if (!widget.daily && full)
                     PillButton(
                       large: true,
                       label: '+1 slot',
@@ -551,12 +777,13 @@ class _GameplayScreenState extends State<GameplayScreen>
       title: 'PARKING FULL',
       message: 'Only the ring colour can leave.',
       actions: [
-        PillButton(
-          label: '+1 slot',
-          icon: Icons.ondemand_video,
-          color: AppColors.orange,
-          onTap: () => _slotAd(game),
-        ),
+        if (!widget.daily)
+          PillButton(
+            label: '+1 slot',
+            icon: Icons.ondemand_video,
+            color: AppColors.orange,
+            onTap: () => _slotAd(game),
+          ),
       ],
       onClose: () => setState(() => _alert = false),
     );
@@ -564,17 +791,28 @@ class _GameplayScreenState extends State<GameplayScreen>
 
   String _message(GameController game) {
     if (_bombMode) return 'Tap a bus to send it away';
-    if (game.deadEnd) return 'Dead end! Use Undo, Bomb or Shuffle';
+
+    if (game.deadEnd) {
+      return widget.daily
+          ? 'No solution found. Restart the challenge.'
+          : 'Dead end! Use Undo, Bomb or Shuffle';
+    }
 
     if (game.ring.isNotEmpty && _number <= 8) {
       return 'Send buses of the ring colour first. Others wait in parking.';
     }
 
-    if (_number == 1) return 'Tap a bus with a clear road';
+    if (_number == 1) {
+      return 'Tap a bus with a clear road';
+    }
 
-    final types = game.board.arrows.values.map((a) => a.type).toSet();
+    final types = game.board.arrows.values
+        .map((a) => a.type)
+        .toSet();
 
-    if (types.contains(ArrowType.bomb)) return 'Bombs turn their neighbours';
+    if (types.contains(ArrowType.bomb)) {
+      return 'Bombs turn their neighbours';
+    }
 
     if (types.contains(ArrowType.switcher)) {
       return 'Switch buses turn after every exit';
@@ -584,7 +822,9 @@ class _GameplayScreenState extends State<GameplayScreen>
       return 'Tap ice once to break it';
     }
 
-    if (types.contains(ArrowType.chain)) return 'Clear the key bus first';
+    if (types.contains(ArrowType.chain)) {
+      return 'Clear the key bus first';
+    }
 
     return '';
   }
@@ -611,16 +851,20 @@ class _GameplayScreenState extends State<GameplayScreen>
             builder: (_, scale, child) =>
                 Transform.scale(scale: scale, child: child),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 22,
+                vertical: 10,
+              ),
               decoration: BoxDecoration(
                 color: colour,
                 borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: Colors.white, width: 3),
+                border: Border.all(
+                  color: Colors.white,
+                  width: 3,
+                ),
               ),
               child: Text(
-                _pace == Pace.extreme
-                    ? '$_banner  ·  skip with an ad after 2 tries'
-                    : _banner!,
+                _banner!,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -642,9 +886,14 @@ class _GameplayScreenState extends State<GameplayScreen>
       _alertId++;
     });
 
-    _alertTimer = Timer(const Duration(seconds: 5), () {
-      if (mounted) setState(() => _alert = false);
-    });
+    _alertTimer = Timer(
+      const Duration(seconds: 5),
+      () {
+        if (mounted) {
+          setState(() => _alert = false);
+        }
+      },
+    );
   }
 
   void _launch(Arrow arrow) {
@@ -658,7 +907,9 @@ class _GameplayScreenState extends State<GameplayScreen>
     controller.addStatusListener((status) {
       if (status != AnimationStatus.completed) return;
 
-      if (mounted) setState(() => _exiting.remove(bus));
+      if (mounted) {
+        setState(() => _exiting.remove(bus));
+      }
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         controller.dispose();
@@ -670,11 +921,14 @@ class _GameplayScreenState extends State<GameplayScreen>
   }
 
   Future<bool> _watchAd() async {
-    final earned = await AdService.instance.showRewarded();
+    final earned =
+        await AdService.instance.showRewarded();
 
     if (!earned && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ad not available right now.')),
+        const SnackBar(
+          content: Text('Ad not available right now.'),
+        ),
       );
     }
 
@@ -682,6 +936,7 @@ class _GameplayScreenState extends State<GameplayScreen>
   }
 
   Future<void> _revive(GameController game) async {
+    if (widget.daily) return;
     if (!await _watchAd()) return;
 
     _ease = true;
@@ -690,6 +945,7 @@ class _GameplayScreenState extends State<GameplayScreen>
   }
 
   Future<void> _skip() async {
+    if (widget.daily) return;
     if (!await _watchAd()) return;
 
     _ease = true;
@@ -698,20 +954,26 @@ class _GameplayScreenState extends State<GameplayScreen>
     final progress = context.read<ProgressService>();
 
     progress.record(_number, 1);
-    progress.noteWin(heartsLeft: 1, assisted: true);
+    progress.noteWin(
+      heartsLeft: 1,
+      assisted: true,
+    );
 
     _next(showAd: false);
   }
 
   Future<void> _slotAd(GameController game) async {
+    if (widget.daily) return;
     if (await _watchAd()) game.addSlot();
   }
 
   Future<void> _powerAd(VoidCallback grant) async {
+    if (widget.daily) return;
     if (await _watchAd()) grant();
   }
 
   Future<void> _hintAd(GameController game) async {
+    if (widget.daily) return;
     if (!await _watchAd()) return;
 
     game.grantHint();
@@ -719,8 +981,14 @@ class _GameplayScreenState extends State<GameplayScreen>
   }
 
   Future<void> _next({bool showAd = true}) async {
+    if (widget.daily) {
+      Navigator.pop(context);
+      return;
+    }
+
     if (showAd) {
-      final removed = context.read<ProgressService>().adsRemoved;
+      final removed =
+          context.read<ProgressService>().adsRemoved;
 
       await AdService.instance.maybeShowInterstitial(
         _number,
@@ -734,25 +1002,38 @@ class _GameplayScreenState extends State<GameplayScreen>
     _load();
   }
 
-  Widget _overlay(BuildContext context, GameController game) {
+  Widget _overlay(
+    BuildContext context,
+    GameController game,
+  ) {
     final paused = game.status == GameStatus.paused;
 
-    final canSkip = (_fails[_number] ?? 0) >= (_pace == Pace.extreme ? 2 : 3);
+    final canSkip = !widget.daily &&
+        (_fails[_number] ?? 0) >=
+            (_pace == Pace.extreme ? 2 : 3);
 
-    final colour = paused ? AppColors.blue : AppColors.red;
+    final colour = paused
+        ? AppColors.blue
+        : AppColors.red;
 
     return PopupScrim(
       child: GamePopup(
         key: ValueKey(paused),
-        title: paused ? 'PAUSED' : 'OUT OF HEARTS',
+        title: paused
+            ? 'PAUSED'
+            : widget.daily
+                ? 'CHALLENGE FAILED'
+                : 'OUT OF HEARTS',
         accent: colour,
         emblem: PopupBadge(
-          icon: paused ? Icons.pause_rounded : Icons.heart_broken_rounded,
+          icon: paused
+              ? Icons.pause_rounded
+              : Icons.heart_broken_rounded,
           color: colour,
         ),
         onClose: paused ? game.togglePause : null,
         children: [
-          if (!paused) ...[
+          if (!paused && !widget.daily) ...[
             GlossyButton(
               label: 'Watch ad: +1 heart',
               icon: Icons.ondemand_video,
@@ -770,16 +1051,24 @@ class _GameplayScreenState extends State<GameplayScreen>
               const SizedBox(height: 14),
             ],
           ],
+
           GlossyButton(
             label: paused ? 'Resume' : 'Try again',
-            icon: paused ? Icons.play_arrow_rounded : Icons.refresh_rounded,
+            icon: paused
+                ? Icons.play_arrow_rounded
+                : Icons.refresh_rounded,
             color: AppColors.green,
             onPressed: paused ? game.togglePause : game.restart,
           ),
+
           const SizedBox(height: 8),
+
           TextButton.icon(
             onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.home_rounded, color: Colors.white70),
+            icon: const Icon(
+              Icons.home_rounded,
+              color: Colors.white70,
+            ),
             label: const Text(
               'Home',
               style: TextStyle(color: Colors.white70),
@@ -792,7 +1081,10 @@ class _GameplayScreenState extends State<GameplayScreen>
 }
 
 class _FadingTip extends StatefulWidget {
-  const _FadingTip({required this.text, required this.stay});
+  const _FadingTip({
+    required this.text,
+    required this.stay,
+  });
 
   final String text;
   final bool stay;
@@ -809,9 +1101,14 @@ class _FadingTipState extends State<_FadingTip> {
   void initState() {
     super.initState();
 
-    _timer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _visible = false);
-    });
+    _timer = Timer(
+      const Duration(seconds: 4),
+      () {
+        if (mounted) {
+          setState(() => _visible = false);
+        }
+      },
+    );
   }
 
   @override
@@ -821,11 +1118,15 @@ class _FadingTipState extends State<_FadingTip> {
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: AnimatedOpacity(
-          opacity: _visible || widget.stay ? 1 : 0,
-          duration: const Duration(milliseconds: 400),
-          child: Center(child: HintLine(text: widget.text)),
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: _visible || widget.stay ? 1 : 0,
+        duration: const Duration(milliseconds: 400),
+        child: Center(
+          child: HintLine(text: widget.text),
         ),
-      );
+      ),
+    );
+  }
 }

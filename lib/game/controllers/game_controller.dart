@@ -31,9 +31,13 @@ class GameController extends ChangeNotifier {
     this.undos = 3,
     this.bombs = 1,
     this.shuffles = 1,
+    this.dailyMode = false,
+    this.dailyMoveLimit,
+    int? dailyHeartLimit,
   })  : _board = initial,
         ring = List.of(ring),
         _startRing = List.of(ring),
+        hearts = dailyHeartLimit ?? maxHearts,
         parked = List<int?>.filled(slots, null, growable: true);
 
   static const maxHearts = 3;
@@ -41,6 +45,9 @@ class GameController extends ChangeNotifier {
   final BoardState initial;
   final List<RingGroup> ring;
   final List<RingGroup> _startRing;
+
+  final bool dailyMode;
+  final int? dailyMoveLimit;
 
   bool policeUsed = false;
   int slots;
@@ -57,7 +64,7 @@ class GameController extends ChangeNotifier {
 
   int combo = 0;
   int bestCombo = 0;
-  int hearts = maxHearts;
+  int hearts;
   int moves = 0;
 
   int hints;
@@ -68,7 +75,6 @@ class GameController extends ChangeNotifier {
   int? hintCell;
   GameStatus status = GameStatus.playing;
 
-  // Performance metrics. These deliberately survive restart().
   int failedAttempts = 0;
   int restartCount = 0;
   int blockedMoves = 0;
@@ -78,7 +84,6 @@ class GameController extends ChangeNotifier {
   int bombsUsed = 0;
   int shufflesUsed = 0;
 
-  /// Compatibility name for the performance record.
   bool get officerUsed => policeUsed;
 
   BoardState get board => _board;
@@ -95,18 +100,25 @@ class GameController extends ChangeNotifier {
 
   bool get _parkingEmpty => !parked.any((color) => color != null);
 
-  /// True only when the board, passenger ring and parking lot are complete.
   bool get isVictory =>
       _board.isCleared &&
       (ring.isEmpty || consumed == ring.length) &&
       _parkingEmpty;
 
-  bool _canLeave(Arrow arrow) =>
+  bool get moveLimitReached =>
+      dailyMode &&
+      dailyMoveLimit != null &&
+      moves >= dailyMoveLimit!;
+
+  int get remainingMoves => dailyMoveLimit == null
+      ? 0
+      : max(0, dailyMoveLimit! - moves);
+
+  bool get _canLeave(Arrow arrow) =>
       ring.isEmpty || arrow.colorIndex == frontColor || _hasSlot;
 
   bool _playable(Arrow arrow) => arrow.iced || _canLeave(arrow);
 
-  /// True when a complete solution has been proven impossible.
   bool deadEnd = false;
 
   List<int>? _solve(BoardState from, LevelSolver solver) => solver.solve(
@@ -164,6 +176,7 @@ class GameController extends ChangeNotifier {
         hearts--;
 
         if (hearts <= 0) {
+          hearts = 0;
           status = GameStatus.failed;
         }
 
@@ -189,6 +202,8 @@ class GameController extends ChangeNotifier {
   }
 
   void _commit(BoardState next, {Arrow? left}) {
+    if (status != GameStatus.playing) return;
+
     _history.add(
       _Snapshot(
         _board,
@@ -236,13 +251,15 @@ class GameController extends ChangeNotifier {
 
       if (slot < 0) break;
 
-      final length = parkedLength.remove(slot) ?? 1;
+      final parkedVehicleLength = parkedLength.remove(slot) ?? 1;
       parked[slot] = null;
 
       combo++;
       bestCombo = max(bestCombo, combo);
 
-      _events.add(LotEvent.board(wanted, slot, combo, length));
+      _events.add(
+        LotEvent.board(wanted, slot, combo, parkedVehicleLength),
+      );
       consumed++;
     }
   }
@@ -256,6 +273,9 @@ class GameController extends ChangeNotifier {
 
     if (isVictory) {
       status = GameStatus.won;
+    } else if (dailyMode && moveLimitReached) {
+      status = GameStatus.failed;
+      failedAttempts++;
     } else if (_board.isCleared) {
       status = GameStatus.stuck;
     } else if (!engine.validMoves(_board).any(
@@ -296,7 +316,7 @@ class GameController extends ChangeNotifier {
   }
 
   void useHint() {
-    if (status != GameStatus.playing || hints <= 0) return;
+    if (dailyMode || status != GameStatus.playing || hints <= 0) return;
 
     final pick = _chooseHint();
 
@@ -312,7 +332,9 @@ class GameController extends ChangeNotifier {
   }
 
   void nudge() {
-    if (status != GameStatus.playing || hintCell != null) return;
+    if (dailyMode || status != GameStatus.playing || hintCell != null) {
+      return;
+    }
 
     hintCell = _chooseHint();
 
@@ -320,6 +342,8 @@ class GameController extends ChangeNotifier {
   }
 
   void addSlot() {
+    if (dailyMode || status != GameStatus.playing) return;
+
     slots++;
     parked = [...parked, null];
 
@@ -332,6 +356,8 @@ class GameController extends ChangeNotifier {
   }
 
   void undo() {
+    if (dailyMode) return;
+
     final allowed =
         status == GameStatus.playing || status == GameStatus.stuck;
 
@@ -363,6 +389,7 @@ class GameController extends ChangeNotifier {
   }
 
   bool get policeNeeded =>
+      !dailyMode &&
       !policeUsed &&
       ring.isNotEmpty &&
       (status == GameStatus.playing || status == GameStatus.stuck) &&
@@ -370,6 +397,8 @@ class GameController extends ChangeNotifier {
       parked.where((p) => p == null).length <= 1;
 
   bool callPolice() {
+    if (dailyMode) return false;
+
     final allowed =
         status == GameStatus.playing || status == GameStatus.stuck;
 
@@ -413,6 +442,8 @@ class GameController extends ChangeNotifier {
   }
 
   bool useBomb(int cell) {
+    if (dailyMode) return false;
+
     final allowed =
         status == GameStatus.playing || status == GameStatus.stuck;
 
@@ -439,6 +470,8 @@ class GameController extends ChangeNotifier {
   }
 
   void shuffle() {
+    if (dailyMode) return;
+
     final allowed =
         status == GameStatus.playing || status == GameStatus.stuck;
 
@@ -464,27 +497,31 @@ class GameController extends ChangeNotifier {
   }
 
   void grantUndo() {
+    if (dailyMode) return;
     undos++;
     notifyListeners();
   }
 
   void grantBomb() {
+    if (dailyMode) return;
     bombs++;
     notifyListeners();
   }
 
   void grantShuffle() {
+    if (dailyMode) return;
     shuffles++;
     notifyListeners();
   }
 
   void grantHint() {
+    if (dailyMode) return;
     hints++;
     notifyListeners();
   }
 
   void revive() {
-    if (status != GameStatus.failed) return;
+    if (dailyMode || status != GameStatus.failed) return;
 
     hearts = 1;
     hints++;
@@ -513,7 +550,7 @@ class GameController extends ChangeNotifier {
     policeUsed = false;
     _history.clear();
 
-    hearts = maxHearts;
+    hearts = dailyMode ? hearts.clamp(1, maxHearts) : maxHearts;
     moves = 0;
     consumed = 0;
     combo = 0;
@@ -532,4 +569,3 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 }
-

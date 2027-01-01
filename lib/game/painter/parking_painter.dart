@@ -129,14 +129,12 @@ class ParkingPainter extends CustomPainter {
     final s = step;
     final t = clock.value * (s?.duration ?? 1);
 
-    double phase(double from, double length) => length <= 0
-        ? 1
-        : ((t - from) / length).clamp(0.0, 1.0).toDouble();
+    double phase(double from, double length) =>
+        length <= 0 ? 1 : ((t - from) / length).clamp(0.0, 1.0).toDouble();
 
     final boards = s?.boards ?? false;
 
-    final arriveLen =
-        (s != null && s.arrives) ? LotStep.arriveMs * 1.0 : 0.0;
+    final arriveLen = (s != null && s.arrives) ? LotStep.arriveMs * 1.0 : 0.0;
 
     final arriveP = phase(0, arriveLen);
     final flyP = boards ? phase(arriveLen, LotStep.flyMs * 1.0) : 0.0;
@@ -239,25 +237,20 @@ class ParkingPainter extends CustomPainter {
 
     final stop = Offset(w / 2, ringH * 1.02);
 
-    final fromSlot =
-        s != null && s.boards && !s.arrives && s.event.slot >= 0;
+    final fromSlot = s != null && s.boards && !s.arrives && s.event.slot >= 0;
 
-    final driveP = fromSlot
-        ? (flyP / .45).clamp(0.0, 1.0).toDouble()
-        : 1.0;
+    final driveP = fromSlot ? (flyP / .45).clamp(0.0, 1.0).toDouble() : 1.0;
 
-    final getInP = fromSlot
-        ? ((flyP - .45) / .55).clamp(0.0, 1.0).toDouble()
-        : flyP;
+    final getInP =
+        fromSlot ? ((flyP - .45) / .55).clamp(0.0, 1.0).toDouble() : flyP;
 
     var busSlot = 0;
 
     if (s != null) {
       final free = parked.indexOf(null);
 
-      busSlot = s.event.slot >= 0
-          ? s.event.slot
-          : (free >= 0 ? free : slots ~/ 2);
+      busSlot =
+          s.event.slot >= 0 ? s.event.slot : (free >= 0 ? free : slots ~/ 2);
     }
 
     final ringRect = Rect.fromLTRB(
@@ -367,10 +360,8 @@ class ParkingPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color.lerp(colour, Colors.white, .76)!
-                  .withValues(alpha: .92),
-              Color.lerp(colour, Colors.white, .40)!
-                  .withValues(alpha: .86),
+              Color.lerp(colour, Colors.white, .76)!.withValues(alpha: .92),
+              Color.lerp(colour, Colors.white, .40)!.withValues(alpha: .86),
             ],
           ).createShader(pad),
       );
@@ -379,18 +370,14 @@ class ParkingPainter extends CustomPainter {
         pad,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth =
-              j == 0 ? max(2.2, w * .0022) : max(1.2, w * .0012)
-          ..color = j == 0
-              ? Colors.white
-              : colour.withValues(alpha: .82),
+          ..strokeWidth = j == 0 ? max(2.2, w * .0022) : max(1.2, w * .0012)
+          ..color = j == 0 ? Colors.white : colour.withValues(alpha: .82),
       );
 
       final count = (group.size / 3).ceil();
 
-      final mood = j != 0 || s != null
-          ? 0
-          : (waited >= 14 ? 2 : (waited >= 7 ? 1 : 0));
+      final mood =
+          j != 0 || s != null ? 0 : (waited >= 14 ? 2 : (waited >= 7 ? 1 : 0));
 
       final people = <(Offset, double, int)>[];
 
@@ -406,8 +393,7 @@ class ParkingPainter extends CustomPainter {
         if (j == 0 && getInP > 0) {
           const stagger = .6;
 
-          final tt = ((getInP * (1 + stagger)) -
-                  i / count * stagger)
+          final tt = ((getInP * (1 + stagger)) - i / count * stagger)
               .clamp(0.0, 1.0)
               .toDouble();
 
@@ -415,8 +401,7 @@ class ParkingPainter extends CustomPainter {
 
           final end = stop;
 
-          final control =
-              Offset.lerp(at, end, .5)! + Offset(0, -trackW * .5);
+          final control = Offset.lerp(at, end, .5)! + Offset(0, -trackW * .5);
 
           final e = Curves.easeIn.transform(tt);
 
@@ -441,11 +426,9 @@ class ParkingPainter extends CustomPainter {
             ? sin(phase * 3 + i * 2.1) > 0
             : sin(phase + index * 2.3 + i * 1.9) > .9;
 
-        final hop =
-            excited ? sin(phase * 3 + i * 2.1).abs() : 0.0;
+        final hop = excited ? sin(phase * 3 + i * 2.1).abs() : 0.0;
 
-        final passengerFeet =
-            at.translate(0, radius * (1.25 - .3 * hop));
+        final passengerFeet = at.translate(0, radius * (1.25 - .3 * hop));
 
         if (!_passenger(
           canvas,
@@ -612,10 +595,7 @@ class ParkingPainter extends CustomPainter {
             (area.width - 12) / 9,
             laneH * .07,
           ),
-          Paint()
-            ..color = i.isEven
-                ? const Color(0xFFE53935)
-                : Colors.white,
+          Paint()..color = i.isEven ? const Color(0xFFE53935) : Colors.white,
         );
       }
     }
@@ -732,9 +712,7 @@ class ParkingPainter extends CustomPainter {
           length: cells,
           facing: v >= 1
               ? Direction.up
-              : (target.dx < gate.dx
-                  ? Direction.left
-                  : Direction.right),
+              : (target.dx < gate.dx ? Direction.left : Direction.right),
         );
       }
     } else if (leaveP > 0) {
@@ -768,9 +746,7 @@ class ParkingPainter extends CustomPainter {
           parkedSide(cells) + (busSide - parkedSide(cells)) * v * 2,
           widen: parkedWiden(cells) + (1 - parkedWiden(cells)) * v * 2,
           length: cells,
-          facing: start.dx < gate.dx
-              ? Direction.right
-              : Direction.left,
+          facing: start.dx < gate.dx ? Direction.right : Direction.left,
         );
       } else {
         _bus(
@@ -919,9 +895,7 @@ class ParkingPainter extends CustomPainter {
         colorIndex: colour,
         length: length,
       ),
-      centre -
-          Offset(cell / 2, cell / 2) +
-          along * (cell * (length - 1) / 2),
+      centre - Offset(cell / 2, cell / 2) + along * (cell * (length - 1) / 2),
       cell,
     );
 
@@ -940,7 +914,7 @@ class ParkingPainter extends CustomPainter {
   ) {
     final sprite = VehicleSprites.extras[
         'passenger_${colourNames[colour % colourNames.length]}_'
-        '${up ? 'cheer' : 'idle'}'];
+            '${up ? 'cheer' : 'idle'}'];
 
     if (sprite == null) return false;
 
@@ -981,9 +955,8 @@ class ParkingPainter extends CustomPainter {
     double beat,
     int look,
   ) {
-    final bob = sin(beat * (mood == 2 ? 1.7 : 1.0)) *
-        r *
-        (mood == 2 ? .13 : .055);
+    final bob =
+        sin(beat * (mood == 2 ? 1.7 : 1.0)) * r * (mood == 2 ? .13 : .055);
 
     final top = at.translate(0, bob);
 
