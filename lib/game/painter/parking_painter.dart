@@ -54,8 +54,8 @@ class ParkingPainter extends CustomPainter {
   static const visible = 7;
 
   static const _spots = [
-    Offset(768, 355), Offset(525, 288), Offset(325, 236), Offset(170, 145),
-    Offset(1366, 145), Offset(1211, 236), Offset(1011, 288),
+    Offset(768, 355), Offset(478, 282), Offset(298, 228), Offset(155, 140),
+    Offset(1381, 140), Offset(1238, 228), Offset(1058, 282),
   ];
 
   @override
@@ -175,10 +175,15 @@ class ParkingPainter extends CustomPainter {
       final people = <(Offset, double, int)>[];
 
       for (var i = 0; i < count; i++) {
+        // Of three, the middle one is smaller and stands a step behind, so
+        // all three faces show. Two stand side by side without overlapping.
+        final behind = count == 3 && i == 1;
+        final shrink = behind ? .84 : 1.0;
+        final gap = count == 2 ? 1.6 : 1.3;
         var at = feet +
-            Offset((i - (count - 1) / 2) * r * 1.25,
-                -r * 1.25 + (count == 3 && i == 1 ? r * .45 : 0));
-        var radius = r;
+            Offset((i - (count - 1) / 2) * r * gap,
+                -r * 1.25 - (behind ? r * .3 : 0));
+        var radius = r * shrink;
 
         if (j == 0 && getInP > 0) {
           const stagger = .6;
@@ -195,7 +200,7 @@ class ParkingPainter extends CustomPainter {
           at = at * ((1 - e) * (1 - e)) +
               control * (2 * (1 - e) * e) +
               end * (e * e);
-          radius = r * (1 - .4 * e);
+          radius = r * shrink * (1 - .4 * e);
         }
 
         people.add((at, radius, i));
@@ -213,7 +218,7 @@ class ParkingPainter extends CustomPainter {
             : sin(phase + index * 2.3 + i * 1.9) > .9;
         final hop = excited ? sin(phase * 3 + i * 2.1).abs() : 0.0;
         final feet = at.translate(0, radius * (1.25 - .3 * hop));
-        if (!_passenger(canvas, feet, radius * 3.8, group.color, up)) {
+        if (!_passenger(canvas, feet, radius * 3.2, group.color, up)) {
           _person(canvas, at, radius, colour, mood, phase + i * 1.7 + index,
               index + i);
         }
@@ -437,6 +442,14 @@ class ParkingPainter extends CustomPainter {
       Paint()..color = Colors.black26,
     );
 
+    // Long vehicles are widened across, so that they do not look thin.
+    final wide = const [1.0, 1.16, 1.32, 1.42][length.clamp(1, 4) - 1];
+    final upright = facing.dc == 0;
+    canvas.save();
+    canvas.translate(centre.dx, centre.dy);
+    canvas.scale(upright ? wide : 1, upright ? 1 : wide);
+    canvas.translate(-centre.dx, -centre.dy);
+
     BoardPainter.paintBody(
       canvas,
       Arrow(
@@ -450,6 +463,7 @@ class ParkingPainter extends CustomPainter {
           along * (cell * (length - 1) / 2),
       cell,
     );
+    canvas.restore();
   }
 
   static double _shrink(int length) =>

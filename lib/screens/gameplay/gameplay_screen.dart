@@ -355,7 +355,7 @@ class _GameplayScreenState extends State<GameplayScreen>
             maxHearts: GameController.maxHearts,
             onPause: game.togglePause,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 2),
           if (game.ring.isNotEmpty)
             ParkingPanel(key: ObjectKey(game), game: game),
           Expanded(
@@ -365,7 +365,7 @@ class _GameplayScreenState extends State<GameplayScreen>
                   child: InteractiveViewer(
                     maxScale: 2.5,
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
+                      padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
                       alignment: Alignment.center,
                       child: TiltedBoard(
                         aspectRatio: board.columns / board.rows,
