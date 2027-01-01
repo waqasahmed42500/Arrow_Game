@@ -31,7 +31,10 @@ class ProgressService extends ChangeNotifier {
   int theme = 0;
   int claimedMilestones = 0;
   int _giftDay = 0;
-  int _dailyDay = 0;
+int _dailyDay = 0;
+
+int dailyStreak = 0;
+int bestDailyStreak = 0;
 
   bool haptics = true;
   bool sound = true;

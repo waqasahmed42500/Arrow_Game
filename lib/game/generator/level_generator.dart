@@ -1,10 +1,11 @@
+
 import 'dart:math';
 
+import '../daily/daily_challenge.dart';
 import '../logic/game_engine.dart';
 import '../models/arrow.dart';
 import '../models/board_state.dart';
 import '../models/lot_state.dart';
-import 'board_shapes.dart';
 import '../solver/level_solver.dart';
 import 'difficulty_director.dart';
 import 'level_composer.dart';
@@ -35,31 +36,84 @@ class LevelGenerator {
 
   static const _engine = GameEngine();
 
-  Level generate(int number, {bool eased = false, int adjust = 0}) {
+  /// Generates a normal progression level.
+  ///
+  /// Existing callers remain compatible.
+  Level generate(
+    int number, {
+    bool eased = false,
+    int adjust = 0,
+  }) {
+    return _generate(
+      number,
+      eased: eased,
+      adjust: adjust,
+    );
+  }
+
+  /// Generates a deterministic daily challenge.
+  ///
+  /// The same challenge seed and difficulty always produce
+  /// the same validated board, ring and parking configuration.
+  Level generateDaily(DailyChallenge challenge) {
+    final pace = switch (challenge.difficulty) {
+      DailyDifficulty.easy => Pace.easy,
+      DailyDifficulty.medium => Pace.medium,
+      DailyDifficulty.hard => Pace.hard,
+    };
+
+    return _generate(
+      challenge.levelNumber,
+      fixedPace: pace,
+      seedOverride: challenge.seed,
+    );
+  }
+
+  Level _generate(
+    int number, {
+    bool eased = false,
+    int adjust = 0,
+    Pace? fixedPace,
+    int? seedOverride,
+  }) {
     if (number <= 5) {
       final board = tutorialLevel(number);
+      final solver = LevelSolver();
+      final solution = solver.solve(board);
+
+      if (solution == null || solver.gaveUp) {
+        throw StateError(
+          'Could not validate tutorial level $number.',
+        );
+      }
+
       return Level(
         number,
         board,
         _score(board),
-        LevelSolver().solve(board) ?? const [],
+        solution,
         pace: Pace.easy,
       );
     }
 
-    final pace = DifficultyDirector.paceFor(
-      number,
-      adjust: adjust - (eased ? 1 : 0),
-    );
+    final pace = fixedPace ??
+        DifficultyDirector.paceFor(
+          number,
+          adjust: adjust - (eased ? 1 : 0),
+        );
 
     final block = (number - 6) ~/ 10;
-    var density = min(.78, .64 + min(block, 12) * .01 + pace.density);
-    final wanted = pace == Pace.extreme ? 14 : 8;
+    final density = min(.9, .6 + min(block, 25) * .01 + pace.density);
+    final wanted = pace == Pace.extreme ? 24 : 12;
     final candidates = <Level>[];
 
     for (var i = 0; candidates.length < wanted && i < wanted * 3; i++) {
-      final seed =
-          number * 10000 + pace.index * 1000 + (eased ? 500 : 0) + i;
+      final seed = seedOverride == null
+          ? number * 10000 +
+              pace.index * 1000 +
+              (eased ? 500 : 0) +
+              i
+          : seedOverride + i * 7919;
 
       final (board, boardSolution) = _build(
         number,
@@ -78,17 +132,23 @@ class LevelGenerator {
         Random(seed ^ 0x5bd1e995),
       );
 
-      // The building order already solves the level: it has been replayed on
-      // the board, and its parking need is checked here. This is instant even
-      // on crowded boards.
-      if (!_parks(board, boardSolution, ring, slots)) continue;
+      // Validate the complete board + ring + parking configuration.
+      final solver = LevelSolver(nodeLimit: 12000);
+      final fullSolution = solver.solve(
+        board,
+        ring: ring,
+        slots: slots,
+      );
+
+      // A timeout is not proof of solvability.
+      if (fullSolution == null || solver.gaveUp) continue;
 
       candidates.add(
         Level(
           number,
           board,
           _score(board),
-          boardSolution,
+          fullSolution,
           ring: ring,
           slots: slots,
           pace: pace,
@@ -111,21 +171,12 @@ class LevelGenerator {
     return candidates[selectedIndex];
   }
 
-  /// Whether leaving in [cells] order never overfills the parking.
-  bool _parks(
-          BoardState board, List<int> cells, List<RingGroup> ring, int slots) =>
-      _slotsNeeded(
-        [for (final cell in cells) board.arrows[cell]!.colorIndex],
-        [for (final group in ring) group.color],
-      ) <=
-      slots;
-
-  /// More cells mean smaller vehicles and a clearer shape.
   (int, int) _size(int n) {
-    if (n <= 10) return (8, 10);
-    if (n <= 30) return (9, 11);
-    if (n <= 70) return (10, 12);
-    return (10, 13);
+    if (n <= 20) return (8, 10);
+    if (n <= 40) return (8, 12);
+    if (n <= 70) return (9, 13);
+    if (n <= 100) return (10, 14);
+    return (10, 15);
   }
 
   List<ArrowType> _specials(int n) {
@@ -143,13 +194,37 @@ class LevelGenerator {
     ];
   }
 
-  Set<int> _holes(int number, int columns, int rows) =>
-      number <= 5 ? {} : shapeHoles(number - 6, columns, rows);
+  Set<int> _holes(int number, int columns, int rows) {
+    if (number <= 5) return {};
 
-  /// Plenty of small cars, which fill the edges of a shape neatly.
+    final shape = number % 6;
+    final holes = <int>{};
+
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < columns; c++) {
+        final dx = (c - (columns - 1) / 2) / (columns / 2);
+        final dy = (r - (rows - 1) / 2) / (rows / 2);
+        final round = dx * dx + dy * dy;
+
+        final inside = switch (shape) {
+          1 => round <= 1.0,
+          2 => dx.abs() + dy.abs() <= 1.15,
+          3 => round <= 1.0 && round >= .12,
+          4 => dx.abs() <= .42 || dy.abs() <= .42,
+          5 => dx.abs() + dy.abs() <= 1.5,
+          _ => true,
+        };
+
+        if (!inside) holes.add(r * columns + c);
+      }
+    }
+
+    return holes;
+  }
+
   int _length(Random random) {
     final roll = random.nextDouble();
-    return roll < .38 ? 1 : (roll < .8 ? 2 : 3);
+    return roll < .35 ? 1 : (roll < .8 ? 2 : 3);
   }
 
   (BoardState, List<int>) _build(
@@ -217,24 +292,14 @@ class LevelGenerator {
       final pool = options.where((o) => o.length == want).toList();
       final choices = pool.isEmpty ? options : pool;
 
-      // Fill from the inside out: a vehicle far from its exit goes in while
-      // the road ahead is still open, which leaves the edges for later ones
-      // and packs the board much tighter. Blocking others adds challenge.
-      double worth(Arrow a) =>
-          _depth(a, columns, rows) * 2 +
-          _blocked(placed, a, columns, rows) +
-          random.nextDouble();
-
       var best = choices[random.nextInt(choices.length)];
-      var bestWorth = worth(best);
 
-      for (var i = 0; i < 9; i++) {
+      for (var i = 0; i < 3; i++) {
         final other = choices[random.nextInt(choices.length)];
-        final value = worth(other);
 
-        if (value > bestWorth) {
+        if (_blocked(placed, other, columns, rows) >
+            _blocked(placed, best, columns, rows)) {
           best = other;
-          bestWorth = value;
         }
       }
 
@@ -298,14 +363,6 @@ class LevelGenerator {
 
     return (board, [for (final a in solution) a.cell]);
   }
-
-  /// Cells between the front of a vehicle and the edge it drives to.
-  int _depth(Arrow a, int columns, int rows) => switch (a.direction) {
-        Direction.up => a.cell ~/ columns,
-        Direction.down => rows - 1 - a.cell ~/ columns,
-        Direction.left => a.cell % columns,
-        Direction.right => columns - 1 - a.cell % columns,
-      };
 
   bool _fits(BoardState board, int head, Direction direction, int back) {
     final row = head ~/ board.columns - direction.dr * back;
@@ -398,8 +455,10 @@ class LevelGenerator {
     }
 
     return (
-      [for (final vehicle in order)
-        RingGroup(vehicle.colorIndex, 3 * vehicle.length)],
+      [
+        for (final vehicle in order)
+          RingGroup(vehicle.colorIndex, 3 * vehicle.length),
+      ],
       min(7, max(floor, needed + slack)),
     );
   }

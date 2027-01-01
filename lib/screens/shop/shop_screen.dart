@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -37,44 +38,26 @@ class ShopScreen extends StatelessWidget {
         elevation: 0,
         title: const Text(
           'Shop',
-          style: TextStyle(fontWeight: FontWeight.w900),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.monetization_on_rounded,
-                    color: AppColors.gold,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    '${progress.coins}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 16,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
           ),
-        ],
+        ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 30),
         children: [
           _ShopBalance(coins: progress.coins),
-          const SizedBox(height: 24),
+
+          const SizedBox(height: 28),
+
           if (!progress.adsRemoved) ...[
             const _SectionTitle(
               title: 'Premium Upgrade',
-              subtitle: 'Enjoy a cleaner gaming experience.',
+              subtitle: 'A smoother experience, without interruptions.',
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 13),
+
             _RemoveAdsCard(
               onBuy: () async {
                 final message = await PurchaseService.instance.buy();
@@ -97,13 +80,16 @@ class ShopScreen extends StatelessWidget {
                 }
               },
             ),
-            const SizedBox(height: 25),
+
+            const SizedBox(height: 28),
           ],
+
           const _SectionTitle(
             title: 'Get Free Coins',
-            subtitle: 'Watch a short ad and earn coins.',
+            subtitle: 'Watch a short video and earn 30 coins.',
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 13),
+
           _WatchAdCard(
             onWatch: () async {
               final earned = await AdService.instance.showRewarded();
@@ -112,6 +98,7 @@ class ShopScreen extends StatelessWidget {
 
               if (earned) {
                 progress.addCoins(30);
+
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text('You earned 30 coins!'),
@@ -128,13 +115,17 @@ class ShopScreen extends StatelessWidget {
               }
             },
           ),
-          const SizedBox(height: 25),
+
+          const SizedBox(height: 28),
+
           const _SectionTitle(
             title: 'Power-ups',
             subtitle: 'Get extra help during challenging levels.',
           ),
           const SizedBox(height: 14),
+
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: _PowerUpCard(
@@ -161,8 +152,11 @@ class ShopScreen extends StatelessWidget {
               ),
             ],
           ),
+
           const SizedBox(height: 12),
+
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: _PowerUpCard(
@@ -195,6 +189,10 @@ class ShopScreen extends StatelessWidget {
   }
 }
 
+// --------------------------------------------------
+// BALANCE
+// --------------------------------------------------
+
 class _ShopBalance extends StatelessWidget {
   const _ShopBalance({required this.coins});
 
@@ -203,38 +201,60 @@ class _ShopBalance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 17,
-      ),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: ShopScreen._card,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white12),
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(
+          color: AppColors.gold.withValues(alpha: 0.28),
+        ),
         boxShadow: const [
           BoxShadow(
-            color: Colors.black26,
-            blurRadius: 12,
+            color: Colors.black38,
+            blurRadius: 13,
             offset: Offset(0, 5),
           ),
         ],
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.account_balance_wallet_rounded,
-            color: AppColors.gold,
-            size: 30,
+          Container(
+            height: 52,
+            width: 52,
+            decoration: BoxDecoration(
+              color: AppColors.gold.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: const Icon(
+              Icons.account_balance_wallet_rounded,
+              color: AppColors.gold,
+              size: 28,
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           const Expanded(
-            child: Text(
-              'Your Balance',
-              style: TextStyle(
-                color: Colors.white70,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'YOUR BALANCE',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                SizedBox(height: 5),
+                Text(
+                  'Available coins',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
           ),
           const Icon(
@@ -247,7 +267,7 @@ class _ShopBalance extends StatelessWidget {
             '$coins',
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 22,
+              fontSize: 23,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -256,6 +276,10 @@ class _ShopBalance extends StatelessWidget {
     );
   }
 }
+
+// --------------------------------------------------
+// SECTION TITLE
+// --------------------------------------------------
 
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle({
@@ -279,18 +303,23 @@ class _SectionTitle extends StatelessWidget {
             fontWeight: FontWeight.w900,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 5),
         Text(
           subtitle,
           style: const TextStyle(
-            color: Colors.white60,
+            color: Colors.white54,
             fontSize: 12,
+            height: 1.4,
           ),
         ),
       ],
     );
   }
 }
+
+// --------------------------------------------------
+// REMOVE ADS PREMIUM CARD
+// --------------------------------------------------
 
 class _RemoveAdsCard extends StatelessWidget {
   const _RemoveAdsCard({
@@ -304,32 +333,45 @@ class _RemoveAdsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: ShopScreen._card,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: AppColors.gold.withValues(alpha: 0.55),
-          width: 1.3,
+          color: AppColors.gold.withValues(alpha: 0.48),
+          width: 1.2,
         ),
         boxShadow: const [
           BoxShadow(
-            color: Colors.black38,
-            blurRadius: 14,
-            offset: Offset(0, 6),
+            color: Colors.black45,
+            blurRadius: 16,
+            offset: Offset(0, 7),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Premium heading
           Row(
             children: [
-              _IconBox(
-                icon: Icons.workspace_premium_rounded,
-                color: AppColors.gold,
+              Container(
+                height: 56,
+                width: 56,
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.workspace_premium_rounded,
+                  color: AppColors.gold,
+                  size: 32,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 13),
               const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,11 +380,11 @@ class _RemoveAdsCard extends StatelessWidget {
                       'Remove Ads',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 19,
+                        fontSize: 20,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    SizedBox(height: 5),
                     Text(
                       'One-time premium upgrade',
                       style: TextStyle(
@@ -353,35 +395,77 @@ class _RemoveAdsCard extends StatelessWidget {
                   ],
                 ),
               ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'PREMIUM',
+                  style: TextStyle(
+                    color: AppColors.gold,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 16),
+
+          const SizedBox(height: 21),
+
           const _BenefitRow(
             icon: Icons.check_circle_rounded,
             text: 'No full-screen ads between levels',
           ),
-          const SizedBox(height: 9),
+          const SizedBox(height: 12),
           const _BenefitRow(
             icon: Icons.check_circle_rounded,
             text: 'Enjoy uninterrupted gameplay',
           ),
-          const SizedBox(height: 17),
-          _RaisedButton(
+
+          const SizedBox(height: 21),
+
+          // Full-width premium button for easy thumb access.
+          _ShopActionButton(
             text: 'BUY PREMIUM',
             icon: Icons.shopping_cart_rounded,
             color: AppColors.gold,
             foreground: ShopScreen._background,
+            height: 64,
+            fontSize: 16,
+            iconSize: 21,
             onPressed: onBuy,
           ),
-          const SizedBox(height: 5),
-          Center(
-            child: TextButton(
+
+          const SizedBox(height: 9),
+
+          // Restore is also given a comfortable full-width touch area.
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: TextButton.icon(
               onPressed: onRestore,
-              child: const Text(
+              icon: const Icon(
+                Icons.restore_rounded,
+                size: 18,
+              ),
+              label: const Text(
                 'Restore Purchase',
                 style: TextStyle(
-                  color: Colors.white60,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white60,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
             ),
@@ -391,6 +475,10 @@ class _RemoveAdsCard extends StatelessWidget {
     );
   }
 }
+
+// --------------------------------------------------
+// FREE COINS CARD
+// --------------------------------------------------
 
 class _WatchAdCard extends StatelessWidget {
   const _WatchAdCard({required this.onWatch});
@@ -403,64 +491,81 @@ class _WatchAdCard extends StatelessWidget {
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
         color: ShopScreen._card,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(19),
         border: Border.all(
-          color: AppColors.green.withValues(alpha: 0.4),
+          color: AppColors.green.withValues(alpha: 0.35),
         ),
         boxShadow: const [
           BoxShadow(
-            color: Colors.black45,
-            blurRadius: 12,
+            color: Colors.black38,
+            blurRadius: 13,
             offset: Offset(0, 5),
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _IconBox(
-            icon: Icons.play_circle_fill_rounded,
+          Row(
+            children: [
+              _IconBox(
+                icon: Icons.play_circle_fill_rounded,
+                color: AppColors.green,
+                size: 52,
+              ),
+              const SizedBox(width: 13),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '+30 Coins',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    SizedBox(height: 5),
+                    Text(
+                      'Watch a rewarded video',
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.monetization_on_rounded,
+                color: AppColors.gold,
+                size: 25,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 17),
+
+          _ShopActionButton(
+            text: 'WATCH & EARN 30 COINS',
+            icon: Icons.play_arrow_rounded,
             color: AppColors.green,
-          ),
-          const SizedBox(width: 13),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '+30 Coins',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Watch a rewarded video',
-                  style: TextStyle(
-                    color: Colors.white60,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 105,
-            child: _RaisedButton(
-              text: 'WATCH',
-              icon: Icons.play_arrow_rounded,
-              color: AppColors.green,
-              foreground: Colors.white,
-              onPressed: onWatch,
-            ),
+            foreground: Colors.white,
+            height: 57,
+            fontSize: 14,
+            iconSize: 21,
+            onPressed: onWatch,
           ),
         ],
       ),
     );
   }
 }
+
+// --------------------------------------------------
+// POWER-UP CARD
+// --------------------------------------------------
 
 class _PowerUpCard extends StatelessWidget {
   const _PowerUpCard({
@@ -485,10 +590,10 @@ class _PowerUpCard extends StatelessWidget {
     };
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: ShopScreen._card,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.white12),
         boxShadow: const [
           BoxShadow(
@@ -511,7 +616,7 @@ class _PowerUpCard extends StatelessWidget {
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
+                  horizontal: 8,
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
@@ -522,14 +627,16 @@ class _PowerUpCard extends StatelessWidget {
                   'x$count',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 13),
+
+          const SizedBox(height: 14),
+
           Text(
             item.$2,
             style: const TextStyle(
@@ -538,32 +645,42 @@ class _PowerUpCard extends StatelessWidget {
               fontWeight: FontWeight.w900,
             ),
           ),
+
           const SizedBox(height: 5),
+
           Text(
             item.$5,
             maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: Colors.white60,
+              color: Colors.white54,
               fontSize: 11,
-              height: 1.3,
+              height: 1.35,
             ),
           ),
+
           const SizedBox(height: 15),
-          SizedBox(
-            width: double.infinity,
-            child: _RaisedButton(
-              text: '${item.$4} COINS',
-              icon: Icons.monetization_on_rounded,
-              color: color,
-              foreground: Colors.white,
-              onPressed: canAfford ? onBuy : null,
-            ),
+
+          _ShopActionButton(
+            text: '${item.$4} COINS',
+            icon: Icons.monetization_on_rounded,
+            color: color,
+            foreground: Colors.white,
+            height: 49,
+            fontSize: 11,
+            iconSize: 15,
+            horizontalPadding: 5,
+            onPressed: canAfford ? onBuy : null,
           ),
         ],
       ),
     );
   }
 }
+
+// --------------------------------------------------
+// SHARED ICON BOX
+// --------------------------------------------------
 
 class _IconBox extends StatelessWidget {
   const _IconBox({
@@ -582,8 +699,8 @@ class _IconBox extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(13),
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: color.withValues(alpha: 0.25),
         ),
@@ -591,11 +708,15 @@ class _IconBox extends StatelessWidget {
       child: Icon(
         icon,
         color: color,
-        size: size * 0.56,
+        size: size * 0.55,
       ),
     );
   }
 }
+
+// --------------------------------------------------
+// BENEFIT ROW
+// --------------------------------------------------
 
 class _BenefitRow extends StatelessWidget {
   const _BenefitRow({
@@ -610,14 +731,19 @@ class _BenefitRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: AppColors.green, size: 18),
-        const SizedBox(width: 9),
+        Icon(
+          icon,
+          color: AppColors.green,
+          size: 19,
+        ),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             text,
             style: const TextStyle(
               color: Colors.white70,
               fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -626,53 +752,70 @@ class _BenefitRow extends StatelessWidget {
   }
 }
 
-class _RaisedButton extends StatelessWidget {
-  const _RaisedButton({
+// --------------------------------------------------
+// RAISED ACTION BUTTON
+// --------------------------------------------------
+
+class _ShopActionButton extends StatelessWidget {
+  const _ShopActionButton({
     required this.text,
     required this.icon,
     required this.color,
     required this.foreground,
+    required this.height,
+    required this.fontSize,
+    required this.iconSize,
     required this.onPressed,
+    this.horizontalPadding = 14,
   });
 
   final String text;
   final IconData icon;
   final Color color;
   final Color foreground;
+  final double height;
+  final double fontSize;
+  final double iconSize;
+  final double horizontalPadding;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return ElevatedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 18),
-      label: Text(
-        text,
-        maxLines: 1,
-        style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w900,
+    return SizedBox(
+      width: double.infinity,
+      height: height,
+      child: ElevatedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(
+          icon,
+          size: iconSize,
         ),
-      ),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: color,
-        foregroundColor: foreground,
-        disabledBackgroundColor: Colors.white12,
-        disabledForegroundColor: Colors.white38,
-        minimumSize: const Size(220, 64),
-        elevation: 9,
-        shadowColor: Colors.black.withValues(alpha: 0.55),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 24,
-          vertical: 18,
+        label: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: fontSize,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 0.5,
+          ),
         ),
-        textStyle: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w900,
-          letterSpacing: 1,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(15),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: foreground,
+          disabledBackgroundColor: Colors.white12,
+          disabledForegroundColor: Colors.white38,
+          minimumSize: Size(0, height),
+          elevation: onPressed == null ? 0 : 8,
+          shadowColor: Colors.black.withValues(alpha: 0.55),
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: 10,
+          ),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       ),
     );

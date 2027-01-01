@@ -9,113 +9,133 @@ import '../../services/progress/progress_service.dart';
 class RewardsScreen extends StatelessWidget {
   const RewardsScreen({super.key});
 
+  static const _background = Color(0xFF171D32);
+  static const _card = Color(0xFF252B43);
+
   @override
   Widget build(BuildContext context) {
     final progress = context.watch<ProgressService>();
 
-    final next = (progress.claimedMilestones + 1) *
-        ProgressService.starsPerMilestone;
+    final starsTowardNext = (progress.totalStars -
+            progress.claimedMilestones * ProgressService.starsPerMilestone)
+        .clamp(0, ProgressService.starsPerMilestone);
 
-    final currentMilestoneStars =
-        progress.totalStars -
-            progress.claimedMilestones *
-                ProgressService.starsPerMilestone;
+    final starsNeeded =
+        ProgressService.starsPerMilestone - starsTowardNext;
 
-    final starProgress = (currentMilestoneStars /
-            ProgressService.starsPerMilestone)
-        .clamp(0.0, 1.0);
+    final milestoneProgress =
+        starsTowardNext / ProgressService.starsPerMilestone;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF171B32),
+      backgroundColor: _background,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF171B32),
+        backgroundColor: _background,
         foregroundColor: Colors.white,
         elevation: 0,
         title: const Text(
           'Rewards',
-          style: TextStyle(fontWeight: FontWeight.w800),
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+          ),
         ),
         actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 7,
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.tile,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.monetization_on,
-                    color: AppColors.gold, size: 19),
-                const SizedBox(width: 6),
-                Text(
-                  '${progress.coins}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
+          Padding(
+            padding: const EdgeInsets.only(right: 17),
+            child: Center(
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.monetization_on_rounded,
+                    color: AppColors.gold,
+                    size: 23,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Text(
+                    '${progress.coins}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 30),
         children: [
-          _RewardHeader(
-            coins: progress.coins,
-            stars: progress.totalStars,
+          _RewardsOverview(
+            totalStars: progress.totalStars,
+            claimedMilestones: progress.claimedMilestones,
           ),
 
-          const SizedBox(height: 26),
+          const SizedBox(height: 27),
 
           const _SectionTitle(
-            title: 'Daily Rewards',
-            subtitle: 'Collect free coins every day',
-          ),
-
-          const SizedBox(height: 12),
-
-          _RewardCard(
-            icon: Icons.card_giftcard_rounded,
-            iconColor: AppColors.orange,
             title: 'Daily Gift',
-            description: 'Claim your daily bonus',
-            reward: '+25 Coins',
-            buttonText:
-                progress.giftReady ? 'Claim' : 'Claimed',
-            enabled: progress.giftReady,
-            onPressed: progress.giftReady
-                ? progress.claimGift
-                : null,
+            subtitle: 'Come back every day to collect your free coins.',
+          ),
+          const SizedBox(height: 13),
+
+          _DailyGiftCard(
+            giftReady: progress.giftReady,
+            onClaim: () {
+              if (!progress.giftReady) return;
+
+              progress.claimGift();
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Daily gift claimed! You earned 25 coins.'),
+                ),
+              );
+            },
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 27),
 
-          _RewardCard(
-            icon: Icons.play_circle_fill_rounded,
-            iconColor: AppColors.green,
-            title: 'Watch & Earn',
-            description: 'Watch a short video to earn coins',
-            reward: '+30 Coins',
-            buttonText: 'Watch',
-            enabled: true,
-            onPressed: () async {
-              final earned =
-                  await AdService.instance.showRewarded();
+          const _SectionTitle(
+            title: 'Free Coins',
+            subtitle: 'Watch a short video and earn extra coins.',
+          ),
+          const SizedBox(height: 13),
 
-              if (earned) {
-                progress.addCoins(30);
-              } else if (context.mounted) {
+          _WatchRewardCard(
+            onWatch: () async {
+              try {
+                final earned =
+                    await AdService.instance.showRewarded();
+
+                if (!context.mounted) return;
+
+                if (earned) {
+                  progress.addCoins(30);
+
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('You earned 30 coins!'),
+                    ),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Ad is not available right now. Please try again.',
+                      ),
+                    ),
+                  );
+                }
+              } catch (_) {
+                if (!context.mounted) return;
+
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
-                      'Ad not available right now.',
+                      'Could not load the ad. Please try again.',
                     ),
                   ),
                 );
@@ -123,55 +143,32 @@ class RewardsScreen extends StatelessWidget {
             },
           ),
 
-          const SizedBox(height: 26),
+          const SizedBox(height: 27),
 
           const _SectionTitle(
             title: 'Star Collection',
-            subtitle: 'Complete levels to unlock star chests',
+            subtitle: 'Complete levels and collect stars to unlock chests.',
           ),
-
-          const SizedBox(height: 12),
+          const SizedBox(height: 13),
 
           _StarChestCard(
-            totalStars: progress.totalStars,
-            nextStars: next,
-            progress: starProgress,
-            canClaim: progress.milestoneReady,
-            onClaim: progress.milestoneReady
-                ? progress.claimMilestone
-                : null,
-          ),
+            stars: starsTowardNext,
+            starsNeeded: starsNeeded,
+            progress: milestoneProgress,
+            ready: progress.milestoneReady,
+            onClaim: () {
+              if (!progress.milestoneReady) return;
 
-          const SizedBox(height: 20),
+              progress.claimMilestone();
 
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF222945),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white10),
-            ),
-            child: const Row(
-              children: [
-                Icon(
-                  Icons.lightbulb_outline_rounded,
-                  color: AppColors.gold,
-                  size: 22,
-                ),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Tip: Earn more stars by completing levels '
-                    'with fewer mistakes.',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                      height: 1.5,
-                    ),
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Star Chest claimed! You earned 100 coins.',
                   ),
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ),
@@ -179,71 +176,101 @@ class RewardsScreen extends StatelessWidget {
   }
 }
 
-class _RewardHeader extends StatelessWidget {
-  const _RewardHeader({
-    required this.coins,
-    required this.stars,
+// --------------------------------------------------
+// REWARDS OVERVIEW
+// --------------------------------------------------
+
+class _RewardsOverview extends StatelessWidget {
+  const _RewardsOverview({
+    required this.totalStars,
+    required this.claimedMilestones,
   });
 
-  final int coins;
-  final int stars;
+  final int totalStars;
+  final int claimedMilestones;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF29234F),
+        color: RewardsScreen._card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white12),
+        border: Border.all(
+          color: AppColors.purple.withValues(alpha: 0.38),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black38,
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.emoji_events_rounded,
-            color: AppColors.gold,
-            size: 48,
+          Row(
+            children: [
+              Container(
+                height: 54,
+                width: 54,
+                decoration: BoxDecoration(
+                  color: AppColors.purple.withValues(alpha: 0.17),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Icon(
+                  Icons.card_giftcard_rounded,
+                  color: AppColors.purple,
+                  size: 30,
+                ),
+              ),
+              const SizedBox(width: 13),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Rewards Center',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    SizedBox(height: 5),
+                    Text(
+                      'Play, collect stars and earn coins.',
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
-          const Text(
-            'Your Rewards',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 5),
-          const Text(
-            'Keep playing and collect more rewards!',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white60,
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 20),
+
+          const SizedBox(height: 19),
+
           Row(
             children: [
               Expanded(
-                child: _StatItem(
-                  icon: Icons.monetization_on_rounded,
-                  value: '$coins',
-                  label: 'Total Coins',
+                child: _OverviewStat(
+                  icon: Icons.star_rounded,
                   color: AppColors.gold,
+                  label: 'TOTAL STARS',
+                  value: '$totalStars',
                 ),
               ),
-              Container(
-                width: 1,
-                height: 42,
-                color: Colors.white12,
-              ),
+              const SizedBox(width: 11),
               Expanded(
-                child: _StatItem(
-                  icon: Icons.star_rounded,
-                  value: '$stars',
-                  label: 'Total Stars',
-                  color: AppColors.orange,
+                child: _OverviewStat(
+                  icon: Icons.workspace_premium_rounded,
+                  color: AppColors.purple,
+                  label: 'CHESTS CLAIMED',
+                  value: '$claimedMilestones',
                 ),
               ),
             ],
@@ -254,44 +281,77 @@ class _RewardHeader extends StatelessWidget {
   }
 }
 
-class _StatItem extends StatelessWidget {
-  const _StatItem({
+class _OverviewStat extends StatelessWidget {
+  const _OverviewStat({
     required this.icon,
-    required this.value,
-    required this.label,
     required this.color,
+    required this.label,
+    required this.value,
   });
 
   final IconData icon;
-  final String value;
-  final String label;
   final Color color;
+  final String label;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, color: color, size: 23),
-        const SizedBox(height: 5),
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w900,
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 13,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.045),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            color: color,
+            size: 23,
           ),
-        ),
-        Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white54,
-            fontSize: 11,
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 8,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
+
+// --------------------------------------------------
+// SECTION TITLE
+// --------------------------------------------------
 
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle({
@@ -311,16 +371,17 @@ class _SectionTitle extends StatelessWidget {
           title,
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 18,
+            fontSize: 20,
             fontWeight: FontWeight.w900,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 5),
         Text(
           subtitle,
           style: const TextStyle(
             color: Colors.white54,
             fontSize: 12,
+            height: 1.4,
           ),
         ),
       ],
@@ -328,103 +389,101 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-class _RewardCard extends StatelessWidget {
-  const _RewardCard({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.description,
-    required this.reward,
-    required this.buttonText,
-    required this.enabled,
-    required this.onPressed,
+// --------------------------------------------------
+// DAILY GIFT CARD
+// --------------------------------------------------
+
+class _DailyGiftCard extends StatelessWidget {
+  const _DailyGiftCard({
+    required this.giftReady,
+    required this.onClaim,
   });
 
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String description;
-  final String reward;
-  final String buttonText;
-  final bool enabled;
-  final VoidCallback? onPressed;
+  final bool giftReady;
+  final VoidCallback onClaim;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: const Color(0xFF232B4A),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white10),
+        color: RewardsScreen._card,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(
+          color: AppColors.gold.withValues(alpha: 0.35),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black38,
+            blurRadius: 13,
+            offset: Offset(0, 5),
+          ),
+        ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(icon, color: iconColor, size: 27),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  description,
-                  style: const TextStyle(
-                    color: Colors.white54,
-                    fontSize: 11,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  reward,
-                  style: TextStyle(
-                    color: iconColor,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            onPressed: onPressed,
-            style: FilledButton.styleFrom(
-              backgroundColor:
-                  enabled ? iconColor : Colors.white12,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: Colors.white12,
-              disabledForegroundColor: Colors.white38,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 13,
-                vertical: 10,
+          Row(
+            children: [
+              _RewardIconBox(
+                icon: Icons.card_giftcard_rounded,
+                color: AppColors.gold,
+                size: 54,
               ),
-              minimumSize: const Size(0, 38),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+              const SizedBox(width: 13),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Daily Gift',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    SizedBox(height: 5),
+                    Text(
+                      'Your daily free reward',
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const _CoinRewardBadge(amount: 25),
+            ],
+          ),
+
+          const SizedBox(height: 17),
+
+          _RewardActionButton(
+            text: giftReady ? 'CLAIM 25 COINS' : 'CLAIMED TODAY',
+            icon: giftReady
+                ? Icons.card_giftcard_rounded
+                : Icons.check_circle_rounded,
+            color: giftReady ? AppColors.gold : Colors.white24,
+            foreground: giftReady
+                ? RewardsScreen._background
+                : Colors.white60,
+            height: 58,
+            onPressed: giftReady ? onClaim : null,
+          ),
+
+          const SizedBox(height: 9),
+
+          Center(
             child: Text(
-              buttonText,
+              giftReady
+                  ? 'Your daily gift is ready to collect.'
+                  : 'You have already collected today’s gift.',
+              textAlign: TextAlign.center,
               style: const TextStyle(
+                color: Colors.white54,
                 fontSize: 11,
-                fontWeight: FontWeight.w800,
               ),
             ),
           ),
@@ -434,49 +493,174 @@ class _RewardCard extends StatelessWidget {
   }
 }
 
-class _StarChestCard extends StatelessWidget {
-  const _StarChestCard({
-    required this.totalStars,
-    required this.nextStars,
-    required this.progress,
-    required this.canClaim,
-    required this.onClaim,
-  });
+// --------------------------------------------------
+// WATCH AD REWARD CARD
+// --------------------------------------------------
 
-  final int totalStars;
-  final int nextStars;
-  final double progress;
-  final bool canClaim;
-  final VoidCallback? onClaim;
+class _WatchRewardCard extends StatefulWidget {
+  const _WatchRewardCard({required this.onWatch});
+
+  final Future<void> Function() onWatch;
+
+  @override
+  State<_WatchRewardCard> createState() => _WatchRewardCardState();
+}
+
+class _WatchRewardCardState extends State<_WatchRewardCard> {
+  bool _loading = false;
+
+  Future<void> _handleWatch() async {
+    if (_loading) return;
+
+    setState(() => _loading = true);
+
+    try {
+      await widget.onWatch();
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: const Color(0xFF29234F),
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.3)),
+        color: RewardsScreen._card,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(
+          color: AppColors.green.withValues(alpha: 0.36),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black38,
+            blurRadius: 13,
+            offset: Offset(0, 5),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: AppColors.gold.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: const Icon(
-                  Icons.inventory_2_rounded,
-                  color: AppColors.gold,
-                  size: 28,
+              _RewardIconBox(
+                icon: Icons.play_circle_fill_rounded,
+                color: AppColors.green,
+                size: 54,
+              ),
+              const SizedBox(width: 13),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '+30 Coins',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    SizedBox(height: 5),
+                    Text(
+                      'Watch a rewarded video',
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
+              const Icon(
+                Icons.monetization_on_rounded,
+                color: AppColors.gold,
+                size: 27,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 17),
+
+          _RewardActionButton(
+            text: _loading ? 'LOADING AD...' : 'WATCH VIDEO & EARN 30 COINS',
+            icon: Icons.play_arrow_rounded,
+            color: AppColors.green,
+            foreground: Colors.white,
+            height: 58,
+            loading: _loading,
+            onPressed: _loading ? null : _handleWatch,
+          ),
+
+          const SizedBox(height: 9),
+
+          const Center(
+            child: Text(
+              'Coins are added after you earn the video reward.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white54,
+                fontSize: 11,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// --------------------------------------------------
+// STAR CHEST CARD
+// --------------------------------------------------
+
+class _StarChestCard extends StatelessWidget {
+  const _StarChestCard({
+    required this.stars,
+    required this.starsNeeded,
+    required this.progress,
+    required this.ready,
+    required this.onClaim,
+  });
+
+  final int stars;
+  final int starsNeeded;
+  final double progress;
+  final bool ready;
+  final VoidCallback onClaim;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: RewardsScreen._card,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(
+          color: AppColors.purple.withValues(alpha: 0.4),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black38,
+            blurRadius: 13,
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _RewardIconBox(
+                icon: Icons.workspace_premium_rounded,
+                color: AppColors.purple,
+                size: 55,
+              ),
+              const SizedBox(width: 13),
               const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,92 +669,283 @@ class _StarChestCard extends StatelessWidget {
                       'Star Chest',
                       style: TextStyle(
                         color: Colors.white,
+                        fontSize: 19,
                         fontWeight: FontWeight.w900,
-                        fontSize: 15,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    SizedBox(height: 5),
                     Text(
                       'Collect 15 stars to unlock',
                       style: TextStyle(
-                        color: Colors.white54,
-                        fontSize: 11,
+                        color: Colors.white60,
+                        fontSize: 12,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Text(
-                '+100 Coins',
-                style: TextStyle(
-                  color: AppColors.gold,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 13,
-                ),
-              ),
+              const _CoinRewardBadge(amount: 100),
             ],
           ),
-          const SizedBox(height: 20),
+
+          const SizedBox(height: 22),
+
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Star Progress',
+                'CHEST PROGRESS',
                 style: TextStyle(
                   color: Colors.white70,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.8,
                 ),
               ),
               Text(
-                '$totalStars / $nextStars',
+                '$stars / ${ProgressService.starsPerMilestone} STARS',
                 style: const TextStyle(
                   color: AppColors.gold,
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w900,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 9),
+
+          const SizedBox(height: 11),
+
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: LinearProgressIndicator(
               value: progress,
-              minHeight: 10,
-              backgroundColor: Colors.black26,
+              minHeight: 11,
+              backgroundColor: Colors.white12,
               valueColor: const AlwaysStoppedAnimation<Color>(
                 AppColors.gold,
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: onClaim,
-              style: FilledButton.styleFrom(
-                backgroundColor:
-                    canClaim ? AppColors.gold : Colors.white12,
-                foregroundColor:
-                    canClaim ? const Color(0xFF302344) : Colors.white38,
-                disabledBackgroundColor: Colors.white12,
-                disabledForegroundColor: Colors.white38,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(11),
+
+          const SizedBox(height: 11),
+
+          Row(
+            children: [
+              Icon(
+                ready ? Icons.check_circle_rounded : Icons.info_outline,
+                color: ready ? AppColors.green : Colors.white54,
+                size: 16,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  ready
+                      ? 'Your Star Chest is ready to claim!'
+                      : '$starsNeeded more ${starsNeeded == 1 ? 'star' : 'stars'} to unlock this chest.',
+                  style: TextStyle(
+                    color: ready ? AppColors.green : Colors.white60,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              child: Text(
-                canClaim ? 'CLAIM STAR CHEST' : 'KEEP COLLECTING STARS',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                ),
-              ),
+            ],
+          ),
+
+          const SizedBox(height: 18),
+
+          _RewardActionButton(
+            text: ready ? 'CLAIM 100 COINS' : 'COLLECT MORE STARS',
+            icon: ready
+                ? Icons.card_giftcard_rounded
+                : Icons.star_rounded,
+            color: ready ? AppColors.gold : Colors.white24,
+            foreground:
+                ready ? RewardsScreen._background : Colors.white54,
+            height: 58,
+            onPressed: ready ? onClaim : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// --------------------------------------------------
+// REWARD ICON BOX
+// --------------------------------------------------
+
+class _RewardIconBox extends StatelessWidget {
+  const _RewardIconBox({
+    required this.icon,
+    required this.color,
+    this.size = 50,
+  });
+
+  final IconData icon;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: color.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Icon(
+        icon,
+        color: color,
+        size: size * 0.55,
+      ),
+    );
+  }
+}
+
+// --------------------------------------------------
+// COIN REWARD BADGE
+// --------------------------------------------------
+
+class _CoinRewardBadge extends StatelessWidget {
+  const _CoinRewardBadge({required this.amount});
+
+  final int amount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 8,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.gold.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppColors.gold.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.monetization_on_rounded,
+            color: AppColors.gold,
+            size: 17,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            '+$amount',
+            style: const TextStyle(
+              color: AppColors.gold,
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// --------------------------------------------------
+// REWARD ACTION BUTTON
+// --------------------------------------------------
+
+class _RewardActionButton extends StatelessWidget {
+  const _RewardActionButton({
+    required this.text,
+    required this.icon,
+    required this.color,
+    required this.foreground,
+    required this.height,
+    required this.onPressed,
+    this.loading = false,
+  });
+
+  final String text;
+  final IconData icon;
+  final Color color;
+  final Color foreground;
+  final double height;
+  final VoidCallback? onPressed;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: height,
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: foreground,
+          disabledBackgroundColor: color,
+          disabledForegroundColor: foreground.withValues(alpha: 0.65),
+          elevation: onPressed == null ? 0 : 8,
+          shadowColor: Colors.black.withValues(alpha: 0.5),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 15,
+            vertical: 12,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: loading
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    height: 19,
+                    width: 19,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.3,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        foreground,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 20),
+                  const SizedBox(width: 9),
+                  Flexible(
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }
