@@ -11,7 +11,6 @@ import '../audio/audio_service.dart';
 
 enum PowerUp { hint, undo, bomb, shuffle }
 
-/// Player progress, saved to the device after every change.
 class ProgressService extends ChangeNotifier {
   ProgressService._(this._prefs);
 
@@ -19,28 +18,35 @@ class ProgressService extends ChangeNotifier {
   static const _performanceKey = 'arrow_realms_performance_v1';
   static const _maxPerformanceRecords = 30;
 
+  static const Map<int, int> dailyMilestoneRewards = {
+    3: 50,
+    7: 150,
+    14: 350,
+    30: 1000,
+  };
+
   final SharedPreferences _prefs;
 
   final Map<int, int> _stars = {};
   final Map<PowerUp, int> _items = {..._startItems};
   final Set<int> ownedThemes = {0};
-
   final List<LevelPerformance> _performanceHistory = [];
+
+  final Set<int> _claimedDailyMilestones = {};
 
   int coins = 0;
   int theme = 0;
   int claimedMilestones = 0;
   int _giftDay = 0;
-int _dailyDay = 0;
+  int _dailyDay = 0;
 
-int dailyStreak = 0;
-int bestDailyStreak = 0;
+  int _dailyStreak = 0;
+  int _bestDailyStreak = 0;
 
   bool haptics = true;
   bool sound = true;
   bool music = true;
   bool adsRemoved = false;
-
   bool policeTried = false;
 
   int failStreak = 0;
@@ -54,7 +60,6 @@ int bestDailyStreak = 0;
   };
 
   static const starsPerMilestone = 15;
-
   static const _skillEvaluator = PlayerSkillEvaluator();
 
   static Future<ProgressService> open() async {
@@ -101,8 +106,22 @@ int bestDailyStreak = 0;
 
         claimedMilestones =
             (data['milestones'] as num?)?.toInt() ?? 0;
+
         _giftDay = (data['giftDay'] as num?)?.toInt() ?? 0;
         _dailyDay = (data['dailyDay'] as num?)?.toInt() ?? 0;
+
+        _dailyStreak =
+            (data['dailyStreak'] as num?)?.toInt() ?? 0;
+
+        _bestDailyStreak =
+            (data['bestDailyStreak'] as num?)?.toInt() ?? 0;
+
+        _claimedDailyMilestones
+          ..clear()
+          ..addAll(
+            (data['claimedDailyMilestones'] as List? ?? [])
+                .map((value) => (value as num).toInt()),
+          );
 
         haptics = data['haptics'] as bool? ?? true;
         sound = data['sound'] as bool? ?? true;
@@ -130,7 +149,6 @@ int bestDailyStreak = 0;
 
     try {
       final decoded = jsonDecode(text);
-
       if (decoded is! List) return;
 
       final records = <LevelPerformance>[];
@@ -197,6 +215,9 @@ int bestDailyStreak = 0;
         'milestones': claimedMilestones,
         'giftDay': _giftDay,
         'dailyDay': _dailyDay,
+        'dailyStreak': _dailyStreak,
+        'bestDailyStreak': _bestDailyStreak,
+        'claimedDailyMilestones': _claimedDailyMilestones.toList(),
         'haptics': haptics,
         'sound': sound,
         'music': music,
@@ -213,6 +234,22 @@ int bestDailyStreak = 0;
     return now.year * 10000 + now.month * 100 + now.day;
   }
 
+  static int _dayDifference(int older, int newer) {
+    final oldDate = DateTime(
+      older ~/ 10000,
+      (older ~/ 100) % 100,
+      older % 100,
+    );
+
+    final newDate = DateTime(
+      newer ~/ 10000,
+      (newer ~/ 100) % 100,
+      newer % 100,
+    );
+
+    return newDate.difference(oldDate).inDays;
+  }
+
   int get unlocked =>
       _stars.keys.fold(0, (max, n) => n > max ? n : max) + 1;
 
@@ -221,6 +258,36 @@ int bestDailyStreak = 0;
 
   bool get giftReady => _giftDay != today;
   bool get dailyDone => _dailyDay == today;
+
+  int get dailyStreak {
+    if (_dailyDay == 0) return 0;
+
+    final difference = _dayDifference(_dailyDay, today);
+
+    return difference <= 1 ? _dailyStreak : 0;
+  }
+
+  int get bestDailyStreak => _bestDailyStreak;
+
+  int get nextDailyMilestone {
+    for (final milestone in dailyMilestoneRewards.keys) {
+      if (!_claimedDailyMilestones.contains(milestone) &&
+          dailyStreak < milestone) {
+        return milestone;
+      }
+    }
+
+    return 0;
+  }
+
+  int get dailyMilestoneProgress {
+    final next = nextDailyMilestone;
+    if (next == 0) return 30;
+    return dailyStreak.clamp(0, next);
+  }
+
+  int get dailyMilestoneReward =>
+      dailyMilestoneRewards[nextDailyMilestone] ?? 0;
 
   bool get milestoneReady =>
       totalStars ~/ starsPerMilestone > claimedMilestones;
@@ -238,7 +305,6 @@ int bestDailyStreak = 0;
   SkillEvaluation get skillEvaluation =>
       _skillEvaluator.evaluate(_performanceHistory);
 
-  /// Difficulty adjustment applies to upcoming normal levels only.
   int get paceAdjust {
     if (_performanceHistory.length >=
         PlayerSkillEvaluator.minimumSamples) {
@@ -251,8 +317,6 @@ int bestDailyStreak = 0;
     return 0;
   }
 
-  /// Store one result for a completed normal level.
-  /// Tutorial levels and daily challenges must not be recorded here.
   void recordLevelPerformance(LevelPerformance performance) {
     if (performance.levelNumber <= 5 || !performance.completed) {
       return;
@@ -351,12 +415,49 @@ int bestDailyStreak = 0;
     notifyListeners();
   }
 
+  /// Call only after the complete daily puzzle has been won.
+  ///
+  /// Grants the base reward once per calendar day.
+  /// Streak milestone bonuses are automatically granted once.
   void claimDaily() {
     if (dailyDone) return;
 
-    _dailyDay = today;
+    final completedToday = today;
+
+    if (_dailyDay == 0) {
+      _dailyStreak = 1;
+    } else {
+      final difference = _dayDifference(
+        _dailyDay,
+        completedToday,
+      );
+
+      if (difference == 1) {
+        _dailyStreak++;
+      } else if (difference > 1) {
+        _dailyStreak = 1;
+      } else {
+        return;
+      }
+    }
+
+    _dailyDay = completedToday;
+
     coins += 50;
 
+    final milestoneReward =
+        dailyMilestoneRewards[_dailyStreak];
+
+    if (milestoneReward != null &&
+        _claimedDailyMilestones.add(_dailyStreak)) {
+      coins += milestoneReward;
+    }
+
+    if (_dailyStreak > _bestDailyStreak) {
+      _bestDailyStreak = _dailyStreak;
+    }
+
+    AudioService.instance.play(Sfx.coin);
     notifyListeners();
   }
 
@@ -380,6 +481,8 @@ int bestDailyStreak = 0;
   }
 
   void addCoins(int amount) {
+    if (amount <= 0) return;
+
     coins += amount;
 
     AudioService.instance.play(Sfx.coin);
@@ -423,7 +526,11 @@ int bestDailyStreak = 0;
       ..clear()
       ..add(0);
 
+    _claimedDailyMilestones.clear();
+
     coins = theme = claimedMilestones = _giftDay = _dailyDay = 0;
+    _dailyStreak = _bestDailyStreak = 0;
+
     failStreak = flawlessStreak = 0;
 
     policeTried = false;
