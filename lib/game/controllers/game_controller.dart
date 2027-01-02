@@ -1,3 +1,4 @@
+
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -196,7 +197,7 @@ class GameController extends ChangeNotifier {
   }
 
   void _commit(BoardState next, {Arrow? left}) {
-    if (status != GameStatus.playing) return;
+    if (status != GameStatus.playing && status != GameStatus.stuck) return;
 
     _history.add(
       _Snapshot(
@@ -335,8 +336,6 @@ class GameController extends ChangeNotifier {
     if (hintCell != null) notifyListeners();
   }
 
-  /// Also works when stuck: a full parking is when the extra space is needed,
-  /// and the player has watched an ad for it.
   void addSlot() {
     final allowed = status == GameStatus.playing || status == GameStatus.stuck;
     if (dailyMode || !allowed) return;
@@ -348,7 +347,6 @@ class GameController extends ChangeNotifier {
       LotEvent.reset(consumed, List.of(parked), Map.of(parkedLength)),
     );
 
-    // Judged afresh now that there is more room.
     status = GameStatus.playing;
     _refreshStatus();
     notifyListeners();
@@ -394,22 +392,17 @@ class GameController extends ChangeNotifier {
       parked.any((p) => p != null) &&
       parked.where((p) => p == null).length <= 1;
 
-  /// Uses up the officer's one visit; he then calls [towSlot] for each
-  /// parked vehicle.
   bool startPolice() {
     final allowed =
         status == GameStatus.playing || status == GameStatus.stuck;
     if (!allowed || policeUsed || !parked.any((p) => p != null)) return false;
     policeUsed = true;
-    // Undo must not reach back to the old order of the ring.
     _history.clear();
     hintCell = null;
     notifyListeners();
     return true;
   }
 
-  /// The vehicle in [slot] leaves with its passengers. Their group moves to
-  /// the front of the ring, so the level can still be finished.
   void towSlot(int slot) {
     final color = slot < parked.length ? parked[slot] : null;
     if (color == null) return;

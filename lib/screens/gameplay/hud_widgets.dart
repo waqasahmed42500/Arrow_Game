@@ -76,49 +76,35 @@ class HudBar extends StatelessWidget {
 
   static const _white = Colors.white;
 
-  static const _panelGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [
-      Color(0xFF493987),
-      Color(0xFF292052),
-    ],
-  );
+  static const _panelColor = Color(0xFF29234F);
 
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final compact = screenWidth < 360;
 
-    final pauseSize = compact ? 42.0 : 46.0;
-    final heartSize = compact ? 19.0 : 21.0;
+    final pauseSize = compact ? 42.0 : 44.0;
+    final heartSize = compact ? 18.0 : 20.0;
 
     return Row(
       children: [
-        // Pause control.
+        // Pause button.
         PressScale(
           onTap: onPause,
           child: Container(
             width: pauseSize,
             height: pauseSize,
             decoration: BoxDecoration(
+              color: const Color(0xFF347FD5),
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF55B9FF),
-                  Color(0xFF1767D5),
-                ],
-              ),
               border: Border.all(
-                color: Colors.white,
-                width: 2,
+                color: Colors.white.withValues(alpha: .75),
+                width: 1.5,
               ),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x44000000),
-                  blurRadius: 7,
+                  color: Color(0x33000000),
+                  blurRadius: 6,
                   offset: Offset(0, 3),
                 ),
               ],
@@ -126,33 +112,33 @@ class HudBar extends StatelessWidget {
             child: const Icon(
               Icons.pause_rounded,
               color: Colors.white,
-              size: 27,
+              size: 25,
             ),
           ),
         ),
 
-        SizedBox(width: compact ? 6 : 8),
+        SizedBox(width: compact ? 7 : 9),
 
         // Main level and progress panel.
         Expanded(
           child: Container(
-            height: 54,
+            height: 52,
             padding: EdgeInsets.symmetric(
-              horizontal: compact ? 9 : 12,
+              horizontal: compact ? 10 : 13,
               vertical: 7,
             ),
             decoration: BoxDecoration(
-              gradient: _panelGradient,
-              borderRadius: BorderRadius.circular(16),
+              color: _panelColor.withValues(alpha: .96),
+              borderRadius: BorderRadius.circular(15),
               border: Border.all(
-                color: const Color(0xFFBDB0FF),
-                width: 1.5,
+                color: Colors.white.withValues(alpha: .17),
+                width: 1,
               ),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x44000000),
-                  blurRadius: 9,
-                  offset: Offset(0, 4),
+                  color: Color(0x33000000),
+                  blurRadius: 7,
+                  offset: Offset(0, 3),
                 ),
               ],
             ),
@@ -170,19 +156,19 @@ class HudBar extends StatelessWidget {
                           color: _white,
                           fontSize: compact ? 13 : 15,
                           fontWeight: FontWeight.w900,
-                          letterSpacing: .65,
+                          letterSpacing: .5,
                         ),
                       ),
                     ),
                     const SizedBox(width: 5),
                     Container(
                       padding: EdgeInsets.symmetric(
-                        horizontal: compact ? 5 : 7,
+                        horizontal: compact ? 6 : 8,
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(10),
+                        color: Colors.white.withValues(alpha: .09),
+                        borderRadius: BorderRadius.circular(9),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -192,7 +178,7 @@ class HudBar extends StatelessWidget {
                             color: AppColors.gold,
                             size: 14,
                           ),
-                          const SizedBox(width: 3),
+                          const SizedBox(width: 4),
                           AnimatedSwitcher(
                             duration: const Duration(milliseconds: 220),
                             child: Text(
@@ -210,7 +196,7 @@ class HudBar extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 7),
 
                 // Smooth level progress.
                 TweenAnimationBuilder<double>(
@@ -226,21 +212,16 @@ class HudBar extends StatelessWidget {
                       child: Stack(
                         children: [
                           Container(
-                            height: 6,
+                            height: 5,
                             width: double.infinity,
-                            color: Colors.white.withValues(alpha: .16),
+                            color: Colors.white.withValues(alpha: .13),
                           ),
                           FractionallySizedBox(
                             widthFactor: value,
                             child: Container(
-                              height: 6,
+                              height: 5,
                               decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Color(0xFF8AF56A),
-                                    Color(0xFF35C95A),
-                                  ],
-                                ),
+                                color: Color(0xFF63D98B),
                               ),
                             ),
                           ),
@@ -254,7 +235,7 @@ class HudBar extends StatelessWidget {
           ),
         ),
 
-        SizedBox(width: compact ? 6 : 8),
+        SizedBox(width: compact ? 7 : 9),
 
         // Health / hearts panel.
         Container(
@@ -263,28 +244,28 @@ class HudBar extends StatelessWidget {
             horizontal: compact ? 5 : 7,
           ),
           decoration: BoxDecoration(
-            color: const Color(0xFF38234F).withValues(alpha: .94),
-            borderRadius: BorderRadius.circular(15),
+            color: const Color(0xFF382747).withValues(alpha: .96),
+            borderRadius: BorderRadius.circular(13),
             border: Border.all(
-              color: const Color(0xFFFFA0B0).withValues(alpha: .8),
-              width: 1.3,
+              color: const Color(0xFFFF9BAE).withValues(alpha: .55),
+              width: 1,
             ),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x44000000),
-                blurRadius: 7,
+                color: Color(0x33000000),
+                blurRadius: 6,
                 offset: Offset(0, 3),
               ),
             ],
           ),
           child: HeartLossDisplay(
-  hearts: hearts,
-  maxHearts: maxHearts,
-  heartSize: heartSize,
-),
-),
-      ]
-);
+            hearts: hearts,
+            maxHearts: maxHearts,
+            heartSize: heartSize,
+          ),
+        ),
+      ],
+    );
   }
 }
 
