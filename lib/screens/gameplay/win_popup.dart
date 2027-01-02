@@ -80,6 +80,18 @@ class _WinPopupState extends State<WinPopup>
           children: [for (var i = 0; i < 3; i++) _star(i)],
         ),
         children: [
+          // The passengers jump for joy.
+          ScaleTransition(
+            scale: CurvedAnimation(
+                parent: _show,
+                curve: const Interval(.2, .7, curve: Curves.elasticOut)),
+            child: Image.asset(
+              'assets/images/win_kids.png',
+              height: 128,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+          const SizedBox(height: 8),
           if (widget.bonus > 0)
             TweenAnimationBuilder<int>(
               tween: IntTween(begin: 0, end: widget.bonus),

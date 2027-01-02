@@ -32,6 +32,7 @@ import 'police_helper.dart';
 import 'premium_card.dart';
 import 'tilted_board.dart';
 import 'win_popup.dart';
+import 'lose_popup.dart';
 import 'power_tutorial.dart';
 
 Level _generate((int, bool, int) request) =>
@@ -1052,14 +1053,16 @@ class _GameplayScreenState extends State<GameplayScreen>
                 ? 'CHALLENGE FAILED'
                 : 'OUT OF HEARTS',
         accent: colour,
-        emblem: PopupBadge(
-          icon: paused
-              ? Icons.pause_rounded
-              : Icons.heart_broken_rounded,
-          color: colour,
-        ),
+        emblemHeight: paused ? 96 : 140,
+        emblem: paused
+            ? PopupBadge(icon: Icons.pause_rounded, color: colour)
+            : const SadPassenger(),
         onClose: paused ? game.togglePause : null,
         children: [
+          if (!paused) ...[
+            SoClose(left: game.board.arrows.length),
+            const SizedBox(height: 12),
+          ],
           if (!paused && !widget.daily) ...[
             GlossyButton(
               label: 'Watch ad: +1 heart',
