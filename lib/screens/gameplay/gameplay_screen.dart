@@ -27,6 +27,7 @@ import '../../widgets/popups/game_popup.dart';
 import 'hud_widgets.dart';
 import '../../game/painter/parking_painter.dart';
 import 'parking_panel.dart';
+import 'police_escort.dart';
 import 'police_helper.dart';
 import 'premium_card.dart';
 import 'tilted_board.dart';
@@ -85,6 +86,7 @@ class _GameplayScreenState extends State<GameplayScreen>
 
   bool _assisted = false;
   bool _police = false;
+  final _parkingKey = GlobalKey();
   bool _ease = false;
 
   int _alertId = 0;
@@ -524,9 +526,12 @@ class _GameplayScreenState extends State<GameplayScreen>
           const SizedBox(height: 2),
 
           if (game.ring.isNotEmpty)
-            ParkingPanel(
-              key: ObjectKey(game),
-              game: game,
+            SizedBox(
+              key: _parkingKey,
+              child: ParkingPanel(
+                key: ObjectKey(game),
+                game: game,
+              ),
             ),
 
           Expanded(
@@ -635,6 +640,12 @@ class _GameplayScreenState extends State<GameplayScreen>
                         setState(() => _police = value);
                       },
                       onUsed: () => _assisted = true,
+                      escort: (from) => escortParking(
+                        context,
+                        game: game,
+                        parking: _parkingKey,
+                        from: from,
+                      ),
                     ),
                   ),
               ],

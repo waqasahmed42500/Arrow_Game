@@ -20,12 +20,16 @@ class PoliceHelper extends StatefulWidget {
     required this.watchAd,
     required this.onShowing,
     required this.onUsed,
+    required this.escort,
   });
 
   final GameController game;
   final Future<bool> Function() watchAd;
   final ValueChanged<bool> onShowing;
   final VoidCallback onUsed;
+
+  /// Walks him round the parking, starting from the given point.
+  final Future<void> Function(Offset from) escort;
 
   @override
   State<PoliceHelper> createState() => _PoliceHelperState();
@@ -140,14 +144,15 @@ class _PoliceHelperState extends State<PoliceHelper>
     _leave?.cancel();
     setState(() => _working = true);
     AudioService.instance.speak('help_done');
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    if (widget.game.callPolice()) {
+    // He sets off from where he stands.
+    final box = context.findRenderObject()! as RenderBox;
+    final from =
+        box.localToGlobal(Offset(box.size.width / 2, box.size.height - 4));
+    if (widget.game.startPolice()) {
       widget.onUsed();
       if (free) progress.setPoliceTried();
+      await widget.escort(from);
     }
-    // Stay while the buses drive away.
-    await Future<void>.delayed(const Duration(milliseconds: 2500));
     if (!mounted) return;
     _working = false;
     _show(false);
@@ -155,7 +160,10 @@ class _PoliceHelperState extends State<PoliceHelper>
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
+    // Out of sight while the walking officer has taken his place.
+    return Opacity(
+      opacity: _working ? 0 : 1,
+      child: IgnorePointer(
       ignoring: !_shown,
       child: AnimatedSlide(
         duration: const Duration(milliseconds: 500),
@@ -222,6 +230,7 @@ class _PoliceHelperState extends State<PoliceHelper>
           ),
         ),
       ),
+    ),
     );
   }
 

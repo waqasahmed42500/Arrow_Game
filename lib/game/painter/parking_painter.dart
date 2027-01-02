@@ -78,6 +78,22 @@ class ParkingPainter extends CustomPainter {
     Offset(1011, 275), // Right second: 30 neeche
   ];
 
+  /// The middle of parking space [i] on a panel of [size]; it follows the
+  /// layout in [paint].
+  static Offset slotSpot(Size size, int slots, int i) {
+    final w = size.width, h = size.height;
+    final top = min(w * .335, h * .62);
+    final left = w * .02, right = w * .98;
+    final sideW = (right - left - w * .16) / 2;
+    final leftN = slots ~/ 2;
+    final slotW = sideW / max(1, slots - leftN);
+    return Offset(
+        i < leftN
+            ? left + sideW - (leftN - i - .5) * slotW
+            : right - sideW + (i - leftN + .5) * slotW,
+        (top + h) / 2);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;

@@ -394,48 +394,34 @@ class GameController extends ChangeNotifier {
       parked.any((p) => p != null) &&
       parked.where((p) => p == null).length <= 1;
 
-  bool callPolice() {
-    if (dailyMode) return false;
-
-    final allowed = status == GameStatus.playing || status == GameStatus.stuck;
-
-    if (!allowed || policeUsed || !parked.any((p) => p != null)) {
-      return false;
-    }
-
-    var at = consumed;
-
-    for (var slot = 0; slot < parked.length; slot++) {
-      final color = parked[slot];
-
-      if (color == null) continue;
-
-      final index = ring.indexWhere((group) => group.color == color, at);
-
-      if (index < 0) continue;
-
-      ring.insert(at, ring.removeAt(index));
-
-      final length = parkedLength.remove(slot) ?? 1;
-      parked[slot] = null;
-
-      _events.add(LotEvent.board(color, slot, 1, length));
-
-      at++;
-    }
-
-    consumed = at;
+  /// Uses up the officer's one visit; he then calls [towSlot] for each
+  /// parked vehicle.
+  bool startPolice() {
+    final allowed =
+        status == GameStatus.playing || status == GameStatus.stuck;
+    if (!allowed || policeUsed || !parked.any((p) => p != null)) return false;
     policeUsed = true;
-
+    // Undo must not reach back to the old order of the ring.
     _history.clear();
-
     hintCell = null;
-    status = GameStatus.playing;
+    notifyListeners();
+    return true;
+  }
 
+  /// The vehicle in [slot] leaves with its passengers. Their group moves to
+  /// the front of the ring, so the level can still be finished.
+  void towSlot(int slot) {
+    final color = slot < parked.length ? parked[slot] : null;
+    if (color == null) return;
+    final i = ring.indexWhere((g) => g.color == color, consumed);
+    if (i < 0) return;
+    ring.insert(consumed, ring.removeAt(i));
+    parked[slot] = null;
+    _events.add(LotEvent.board(color, slot, 1, parkedLength[slot] ?? 1));
+    consumed++;
+    status = GameStatus.playing;
     _refreshStatus();
     notifyListeners();
-
-    return true;
   }
 
   bool useBomb(int cell) {
