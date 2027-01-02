@@ -15,7 +15,14 @@ class GamePopup extends StatefulWidget {
     this.emblemHeight = 96,
     this.accent = AppColors.gold,
     this.onClose,
+    this.bright = false,
+    this.width = 320,
   });
+
+  final double width;
+
+  /// A cream card for celebrations, in place of the deep blue one.
+  final bool bright;
 
   final String title;
   final Widget emblem;
@@ -48,7 +55,7 @@ class _GamePopupState extends State<GamePopup>
     // The panel starts a little below the middle of the emblem.
     final top = height * .65;
     final popup = SizedBox(
-      width: 320,
+      width: widget.width,
       child: Stack(
         clipBehavior: Clip.none,
         alignment: Alignment.topCenter,
@@ -69,13 +76,19 @@ class _GamePopupState extends State<GamePopup>
             margin: EdgeInsets.only(top: top, left: 18, right: 18),
             padding: EdgeInsets.fromLTRB(18, height - top + 54, 18, 18),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFF5B4BC4), Color(0xFF241C62)],
+                colors: widget.bright
+                    ? const [Color(0xFFFFFDF5), Color(0xFFFFE6AE)]
+                    : const [Color(0xFF5B4BC4), Color(0xFF241C62)],
               ),
               borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: AppColors.gold, width: 3),
+              border: Border.all(
+                  color: widget.bright
+                      ? const Color(0xFFFFA726)
+                      : AppColors.gold,
+                  width: widget.bright ? 5 : 3),
               boxShadow: const [
                 BoxShadow(
                     color: Colors.black54,

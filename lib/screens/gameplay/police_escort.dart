@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:math';
 
@@ -67,7 +66,7 @@ class _EscortState extends State<_Escort>
   static const _frames = 6;
 
   // Faster walking animation.
-  static const _walkCycleMs = 320;
+  static const _walkCycleMs = 560;
 
   late final AnimationController _step;
   late final AnimationController _sound;
@@ -80,6 +79,9 @@ class _EscortState extends State<_Escort>
   bool _right = false;
   bool _done = false;
   bool _finished = false;
+
+  /// Vehicles he still owes the player.
+  final _pending = <int>[];
 
   String? _says = 'Leave it to me!';
 
@@ -173,8 +175,8 @@ class _EscortState extends State<_Escort>
 
     final distance = (to - _feet).distance;
 
-    final ms = (distance / 1.1)
-        .clamp(130.0, 320.0)
+    final ms = (distance / .45)
+        .clamp(300.0, 800.0)
         .round();
 
     setState(() {
@@ -203,6 +205,12 @@ class _EscortState extends State<_Escort>
       debugPrint('Police escort failed: $error');
       debugPrintStack(stackTrace: stackTrace);
     } finally {
+      // The visit was paid for: if it was cut short while the level is
+      // still there, send the rest home at once.
+      if (widget.parking.currentContext != null) {
+        _pending.forEach(widget.game.towSlot);
+        _pending.clear();
+      }
       if (!_finished) {
         _finished = true;
         widget.onDone();
@@ -215,7 +223,12 @@ class _EscortState extends State<_Escort>
 
     // Initial whistle.
     _blow();
-    await _wait(300);
+    AudioService.instance.speak('help_done');
+    // Noted first, so that nothing is lost if he is interrupted.
+    for (var slot = 0; slot < widget.game.parked.length; slot++) {
+      if (widget.game.parked[slot] != null) _pending.add(slot);
+    }
+    await _wait(700);
 
     if (!_here) return;
 
@@ -250,13 +263,7 @@ class _EscortState extends State<_Escort>
 
     // Snapshot occupied slots before starting the escort.
     // This keeps the visit order stable while vehicles are removed.
-    final slotsToTow = <int>[];
-
-    for (var slot = 0; slot < game.parked.length; slot++) {
-      if (game.parked[slot] != null) {
-        slotsToTow.add(slot);
-      }
-    }
+    final slotsToTow = List<int>.of(_pending);
 
     for (final slot in slotsToTow) {
       if (!_here) break;
@@ -290,9 +297,10 @@ class _EscortState extends State<_Escort>
 
       // Remove the parked vehicle through the existing game logic.
       game.towSlot(slot);
+      _pending.remove(slot);
 
-      // Shorter pause lets the officer move to the next vehicle sooner.
-      await _wait(220);
+      // Let this vehicle drive off before he walks to the next.
+      await _wait(850);
     }
 
     if (!_here) return;
@@ -315,10 +323,8 @@ class _EscortState extends State<_Escort>
       _says = 'All done!';
     });
 
-    // Use the existing help-done voice asset.
-    // AudioService maps this to:
-    // assets/sounds/voice_help_done.mp3
-    await AudioService.instance.speak('help_done');
+    // assets/sounds/voice_all_done.mp3
+    await AudioService.instance.speak('all_done');
 
     // Keep the All Done pose visible while the voice plays.
     await _wait(1100);
@@ -570,5 +576,3 @@ class _WhistleSound extends CustomPainter {
     return old.time != time;
   }
 }
-
-

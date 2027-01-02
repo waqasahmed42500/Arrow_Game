@@ -144,7 +144,10 @@ class _ParkingPanelState extends State<ParkingPanel>
         _step = step;
       });
       // A vehicle leaving its bay is quick, so the officer need not wait.
-      final speed = _queue.isNotEmpty || event.slot >= 0 && boards ? .5 : 1.0;
+      // A parked vehicle driving out is kept slow enough to be seen.
+      final speed = _queue.isNotEmpty
+          ? .5
+          : (event.slot >= 0 && boards ? .7 : 1.0);
       _clock.duration = Duration(milliseconds: (step.duration * speed).round());
       try {
         await _clock.forward(from: 0);
