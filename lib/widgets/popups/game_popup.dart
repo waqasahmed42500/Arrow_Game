@@ -85,8 +85,9 @@ class _GamePopupState extends State<GamePopup>
               ),
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
-                  color:
-                      widget.bright ? const Color(0xFFFFA726) : AppColors.gold,
+                  color: widget.bright
+                      ? const Color(0xFFFFA726)
+                      : AppColors.gold,
                   width: widget.bright ? 5 : 3),
               boxShadow: const [
                 BoxShadow(
@@ -138,7 +139,8 @@ class _GamePopupState extends State<GamePopup>
       tween: Tween(begin: .6, end: 1),
       duration: const Duration(milliseconds: 420),
       curve: Curves.easeOutBack,
-      builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+      builder: (_, scale, child) =>
+          Transform.scale(scale: scale, child: child),
       child: Material(type: MaterialType.transparency, child: popup),
     );
   }
@@ -234,8 +236,8 @@ class PopupBadge extends StatelessWidget {
             border: Border.all(color: Colors.white, width: 4),
           ),
           child: LayoutBuilder(
-            builder: (_, box) =>
-                Icon(icon, color: Colors.white, size: box.maxWidth * .55),
+            builder: (_, box) => Icon(icon,
+                color: Colors.white, size: box.maxWidth * .55),
           ),
         ),
       );
