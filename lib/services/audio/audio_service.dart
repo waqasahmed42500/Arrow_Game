@@ -2,7 +2,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/widgets.dart';
 
 /// Each name matches a file in assets/sounds.
-enum Sfx { tap, exit, error, coin, win, fail }
+enum Sfx { tap, exit, error, coin, win, fail, whistle }
 
 class AudioService with WidgetsBindingObserver {
   AudioService._();
