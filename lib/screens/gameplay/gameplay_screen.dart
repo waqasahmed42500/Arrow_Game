@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:vibration/vibration.dart';
 
-import '../../app/routes.dart';
 import '../../app/theme.dart';
 import '../../game/controllers/game_controller.dart';
 import '../../game/daily/daily_challenge.dart';
@@ -1048,8 +1047,6 @@ class _GameplayScreenState extends State<GameplayScreen>
     return PopupScrim(
       child: GamePopup(
         key: ValueKey(paused),
-        bright: paused,
-        width: paused ? 340 : 320,
         title: paused
             ? 'PAUSED'
             : widget.daily
@@ -1094,22 +1091,9 @@ class _GameplayScreenState extends State<GameplayScreen>
             onPressed: paused ? game.togglePause : game.restart,
           ),
 
-          SizedBox(height: paused ? 14 : 8),
+          const SizedBox(height: 8),
 
-          if (paused)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _pauseButton('Home', Icons.home_rounded, AppColors.orange,
-                    () => Navigator.pop(context)),
-                // The level stays paused while the settings are open.
-                _pauseButton('Settings', Icons.settings_rounded,
-                    AppColors.purple,
-                    () => Navigator.pushNamed(context, AppRoutes.settings)),
-              ],
-            )
-          else
-            TextButton.icon(
+          TextButton.icon(
             onPressed: () => Navigator.pop(context),
             icon: const Icon(
               Icons.home_rounded,
@@ -1175,36 +1159,4 @@ class _FadingTipState extends State<_FadingTip> {
       ),
     );
   }
-
-  /// A round button with its name below, on the pause card.
-  Widget _pauseButton(
-          String label, IconData icon, Color color, VoidCallback onTap) =>
-      Semantics(
-        button: true,
-        label: label,
-        child: GestureDetector(
-          onTap: () {
-            AudioService.instance.play(Sfx.tap);
-            onTap();
-          },
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 62,
-                child: PopupBadge(icon: icon, color: color),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Color(0xFF2B2A66),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
 }
