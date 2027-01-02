@@ -51,18 +51,15 @@ class _Escort extends StatefulWidget {
   State<_Escort> createState() => _EscortState();
 }
 
-class _EscortState extends State<_Escort> with SingleTickerProviderStateMixin {
+class _EscortState extends State<_Escort> with TickerProviderStateMixin {
   static const _width = 104.0, _height = 156.0;
   static const _frames = 6;
 
   /// One full walking cycle.
-  late final _step = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 600))
-    ..repeat();
+  late final AnimationController _step;
 
   /// The rings of sound leaving the whistle.
-  late final _sound = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 520));
+  late final AnimationController _sound;
   late Offset _feet = widget.from;
   Duration _walk = Duration.zero;
   bool _walking = false, _right = false, _done = false;
@@ -77,6 +74,11 @@ class _EscortState extends State<_Escort> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _step = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 600))
+      ..repeat();
+    _sound = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 520));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Loaded up front, so no frame blinks while he walks.
       for (var i = 1; i <= _frames; i++) {
@@ -84,6 +86,8 @@ class _EscortState extends State<_Escort> with SingleTickerProviderStateMixin {
       }
       precacheImage(
           const AssetImage('assets/images/police_whistle.png'), context);
+      precacheImage(
+          const AssetImage('assets/images/police_done.png'), context);
       _run();
     });
   }
@@ -120,6 +124,14 @@ class _EscortState extends State<_Escort> with SingleTickerProviderStateMixin {
   }
 
   Future<void> _run() async {
+    try {
+      await _visit();
+    } finally {
+      widget.onDone();
+    }
+  }
+
+  Future<void> _visit() async {
     // He blows where he stands before setting off.
     _blow();
     await _wait(900);
@@ -161,7 +173,6 @@ class _EscortState extends State<_Escort> with SingleTickerProviderStateMixin {
         await _go(Offset(MediaQuery.sizeOf(context).width + _width, home.dy));
       }
     }
-    widget.onDone();
   }
 
   Widget _picture(String name, {String? orElse}) => Image.asset(

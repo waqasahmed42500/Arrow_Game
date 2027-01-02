@@ -215,7 +215,10 @@ class _PoliceHelperState extends State<PoliceHelper>
                         color: Color(0xFF26305C), fontWeight: FontWeight.w900),
                   ),
                 ),
-                AnimatedBuilder(
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedBuilder(
                   animation: _wave,
                   builder: (_, child) => Transform.rotate(
                     angle: sin((_wave.value - .5) * pi) * .05,
@@ -223,6 +226,16 @@ class _PoliceHelperState extends State<PoliceHelper>
                     child: child,
                   ),
                   child: _officer(),
+                ),
+                    // Until he has been used once, a hand shows where to tap.
+                    if (!_working &&
+                        !context.watch<ProgressService>().policeTried)
+                      Positioned(
+                        left: 34,
+                        bottom: 22,
+                        child: IgnorePointer(child: _tapHand()),
+                      ),
+                  ],
                 ),
               ],
               ),
@@ -233,6 +246,54 @@ class _PoliceHelperState extends State<PoliceHelper>
     ),
     );
   }
+
+  /// A hand with one raised finger, tapping again and again.
+  Widget _tapHand() => AnimatedBuilder(
+        animation: _wave,
+        builder: (_, __) {
+          final press = Curves.easeInOut.transform(_wave.value);
+          return SizedBox(
+            width: 60,
+            height: 66,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // A ring spreads from the fingertip as it touches.
+                Positioned(
+                  left: 25 - 8 - press * 14,
+                  top: 8 - 8 - press * 14,
+                  child: Container(
+                    width: 16 + press * 28,
+                    height: 16 + press * 28,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: press),
+                          width: 3),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: 12 * (1 - press),
+                  child: Transform.scale(
+                    scale: 1 - press * .1,
+                    child: const Icon(
+                      Icons.touch_app_rounded,
+                      size: 60,
+                      color: Colors.white,
+                      shadows: [
+                        Shadow(color: Colors.black87, blurRadius: 6),
+                        Shadow(color: Colors.black54, offset: Offset(2, 3)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
 
   /// The officer with a shadow under his feet and behind him, and a little
   /// of the scene's warm light on him.
