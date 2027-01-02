@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
@@ -26,6 +25,7 @@ import '../../widgets/buttons/glossy_button.dart';
 import '../../widgets/picture_background.dart';
 import '../../widgets/popups/game_popup.dart';
 import 'hud_widgets.dart';
+import '../../game/painter/parking_painter.dart';
 import 'parking_panel.dart';
 import 'police_helper.dart';
 import 'premium_card.dart';
@@ -220,7 +220,7 @@ class _GameplayScreenState extends State<GameplayScreen>
       rewarded = true;
 
       if (widget.daily) {
-        progress.claimDaily();
+        progress.claimDaily(_dailyChallenge?.dateKey);
       } else {
         progress.record(_number, game.stars);
 
@@ -328,7 +328,11 @@ class _GameplayScreenState extends State<GameplayScreen>
         used ? Sfx.exit : Sfx.error,
       );
 
-      if (used) _launch(arrow);
+      if (used) {
+        _launch(arrow);
+      } else {
+        _bombRefused(game);
+      }
 
       return;
     }
@@ -920,6 +924,20 @@ class _GameplayScreenState extends State<GameplayScreen>
     controller.forward();
   }
 
+  /// With a full parking the bomb only works on the colour wanted next. Say
+  /// so, or the button looks broken.
+  void _bombRefused(GameController game) {
+    final front = game.frontColor;
+    if (front == null || game.parked.contains(null)) return;
+    const names = ParkingPainter.colourNames;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+            'Parking is full: bomb a ${names[front % names.length]} vehicle.'),
+      ),
+    );
+  }
+
   Future<bool> _watchAd() async {
     final earned =
         await AdService.instance.showRewarded();
@@ -954,10 +972,7 @@ class _GameplayScreenState extends State<GameplayScreen>
     final progress = context.read<ProgressService>();
 
     progress.record(_number, 1);
-    progress.noteWin(
-      heartsLeft: 1,
-      assisted: true,
-    );
+    // No noteWin here: the losses stay counted, so the next level is eased.
 
     _next(showAd: false);
   }

@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -235,13 +234,14 @@ class ProgressService extends ChangeNotifier {
   }
 
   static int _dayDifference(int older, int newer) {
-    final oldDate = DateTime(
+    // UTC, so that a 23 hour day at a clock change still counts as a day.
+    final oldDate = DateTime.utc(
       older ~/ 10000,
       (older ~/ 100) % 100,
       older % 100,
     );
 
-    final newDate = DateTime(
+    final newDate = DateTime.utc(
       newer ~/ 10000,
       (newer ~/ 100) % 100,
       newer % 100,
@@ -306,12 +306,16 @@ class ProgressService extends ChangeNotifier {
       _skillEvaluator.evaluate(_performanceHistory);
 
   int get paceAdjust {
+    // Losing right now matters more than old wins: the history holds only
+    // finished levels, so it cannot see that the player is stuck.
+    if (failStreak >= 4) return -2;
+    if (failStreak >= 2) return -1;
+
     if (_performanceHistory.length >=
         PlayerSkillEvaluator.minimumSamples) {
       return skillEvaluation.paceAdjustment;
     }
 
-    if (failStreak >= 2) return -1;
     if (flawlessStreak >= 3) return 1;
 
     return 0;
@@ -419,10 +423,11 @@ class ProgressService extends ChangeNotifier {
   ///
   /// Grants the base reward once per calendar day.
   /// Streak milestone bonuses are automatically granted once.
-  void claimDaily() {
-    if (dailyDone) return;
-
-    final completedToday = today;
+  /// [day] is the date of the solved puzzle (yyyymmdd), which is not today
+  /// if the player finished it after midnight.
+  void claimDaily([int? day]) {
+    final completedToday = day ?? today;
+    if (_dailyDay == completedToday) return;
 
     if (_dailyDay == 0) {
       _dailyStreak = 1;
@@ -537,7 +542,7 @@ class ProgressService extends ChangeNotifier {
     haptics = true;
     sound = true;
     music = true;
-    adsRemoved = false;
+    // adsRemoved is kept: it was paid for and is not game progress.
 
     _performanceHistory.clear();
     _savePerformance();

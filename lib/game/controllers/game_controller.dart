@@ -335,8 +335,11 @@ class GameController extends ChangeNotifier {
     if (hintCell != null) notifyListeners();
   }
 
+  /// Also works when stuck: a full parking is when the extra space is needed,
+  /// and the player has watched an ad for it.
   void addSlot() {
-    if (dailyMode || status != GameStatus.playing) return;
+    final allowed = status == GameStatus.playing || status == GameStatus.stuck;
+    if (dailyMode || !allowed) return;
 
     slots++;
     parked = [...parked, null];
@@ -345,6 +348,8 @@ class GameController extends ChangeNotifier {
       LotEvent.reset(consumed, List.of(parked), Map.of(parkedLength)),
     );
 
+    // Judged afresh now that there is more room.
+    status = GameStatus.playing;
     _refreshStatus();
     notifyListeners();
   }

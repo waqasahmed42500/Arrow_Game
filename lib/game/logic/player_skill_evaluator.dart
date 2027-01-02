@@ -1,4 +1,3 @@
-
 import 'player_performance.dart';
 
 enum PlayerSkill {
@@ -71,7 +70,7 @@ class PlayerSkillEvaluator {
     } else if (score < 52) {
       skill = PlayerSkill.learning;
       adjustment = -1;
-    } else if (score < 82) {
+    } else if (score < 86) {
       skill = PlayerSkill.comfortable;
       adjustment = 0;
     } else {
@@ -88,7 +87,8 @@ class PlayerSkillEvaluator {
   }
 
   double _scoreLevel(LevelPerformance p) {
-    var score = 72.0;
+    // A clean win scores about 80; only clean and quick play reaches expert.
+    var score = 60.0;
 
     if (p.completed) {
       score += 12;
