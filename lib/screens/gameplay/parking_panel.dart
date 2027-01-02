@@ -27,10 +27,8 @@ class _ParkingPanelState extends State<ParkingPanel>
   static const _backgroundAsset = 'assets/images/passenger_bg.png';
 
   final Queue<LotEvent> _queue = Queue();
-  late final AnimationController _clock = AnimationController(vsync: this);
-  late final AnimationController _idle = AnimationController(
-      vsync: this, duration: const Duration(seconds: 2))
-    ..repeat();
+  late final AnimationController _clock;
+  late final AnimationController _idle;
   final Stopwatch _patience = Stopwatch()..start();
   late List<int?> _slots = List<int?>.filled(widget.game.slots, null);
   int _consumed = 0;
@@ -46,6 +44,10 @@ class _ParkingPanelState extends State<ParkingPanel>
   @override
   void initState() {
     super.initState();
+    _clock = AnimationController(vsync: this);
+    _idle = AnimationController(
+      vsync: this, duration: const Duration(seconds: 2))
+    ..repeat();
     widget.game.addListener(_onGame);
     _talk = Timer.periodic(
         const Duration(milliseconds: 500), (_) => _speakUp());
@@ -141,7 +143,8 @@ class _ParkingPanelState extends State<ParkingPanel>
         }
         _step = step;
       });
-      final speed = _queue.isNotEmpty ? .5 : 1.0;
+      // A vehicle leaving its bay is quick, so the officer need not wait.
+      final speed = _queue.isNotEmpty || event.slot >= 0 && boards ? .5 : 1.0;
       _clock.duration = Duration(milliseconds: (step.duration * speed).round());
       try {
         await _clock.forward(from: 0);

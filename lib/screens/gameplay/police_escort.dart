@@ -65,6 +65,8 @@ class _EscortState extends State<_Escort> with TickerProviderStateMixin {
   bool _walking = false, _right = false, _done = false;
   String? _says = 'Leave it to me!';
 
+  bool get _onLeft => _feet.dx < MediaQuery.sizeOf(context).width / 2;
+
   /// False once the player has left the level.
   bool get _here {
     final at = widget.parking.currentContext;
@@ -75,7 +77,7 @@ class _EscortState extends State<_Escort> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _step = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 600))
+        vsync: this, duration: const Duration(milliseconds: 420))
       ..repeat();
     _sound = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 520));
@@ -111,7 +113,7 @@ class _EscortState extends State<_Escort> with TickerProviderStateMixin {
 
   Future<void> _go(Offset to) async {
     if (!_here) return;
-    final ms = ((to - _feet).distance / .22).clamp(350, 1500).round();
+    final ms = ((to - _feet).distance / .8).clamp(160, 420).round();
     setState(() {
       _walk = Duration(milliseconds: ms);
       _right = to.dx > _feet.dx + 4;
@@ -134,7 +136,7 @@ class _EscortState extends State<_Escort> with TickerProviderStateMixin {
   Future<void> _visit() async {
     // He blows where he stands before setting off.
     _blow();
-    await _wait(900);
+    await _wait(450);
     if (_here) {
       final box =
           widget.parking.currentContext!.findRenderObject()! as RenderBox;
@@ -151,16 +153,17 @@ class _EscortState extends State<_Escort> with TickerProviderStateMixin {
         if (!_here) break;
         setState(() {
           _right = false;
-          _says = 'Off you go!';
         });
         HapticFeedback.mediumImpact();
         _blow();
-        await _wait(650);
+        await _wait(220);
         if (!_here) break;
         game.towSlot(slot);
-        // Time for the passengers to board and the vehicle to drive away.
-        await _wait(1300);
+        // He moves on while the vehicle is still driving away.
+        await _wait(330);
       }
+      // Let the last vehicle get clear.
+      await _wait(450);
       await _go(home);
       if (_here) {
         setState(() {
@@ -169,7 +172,7 @@ class _EscortState extends State<_Escort> with TickerProviderStateMixin {
           _says = 'All done!';
         });
         AudioService.instance.speak('all_done');
-        await _wait(1500);
+        await _wait(800);
         await _go(Offset(MediaQuery.sizeOf(context).width + _width, home.dy));
       }
     }
@@ -230,15 +233,24 @@ class _EscortState extends State<_Escort> with TickerProviderStateMixin {
                       );
                     }
                     // police_done.png is used if it has been added.
-                    return _done
-                        ? _picture('police_done', orElse: 'police_wave')
-                        : _picture('police_whistle');
+                    if (_done) {
+                      return _picture('police_done', orElse: 'police_wave');
+                    }
+                    // On the left half he points right, towards the road.
+                    return Transform.flip(
+                      flipX: _onLeft,
+                      child: _picture('police_whistle'),
+                    );
                   },
                 ),
                 if (!_walking && !_done)
                   Positioned.fill(
                     child: IgnorePointer(
-                      child: CustomPaint(painter: _WhistleSound(_sound)),
+                      // The sound mirrors with him, out of the whistle.
+                      child: Transform.flip(
+                        flipX: _onLeft,
+                        child: CustomPaint(painter: _WhistleSound(_sound)),
+                      ),
                     ),
                   ),
                 if (_says != null)

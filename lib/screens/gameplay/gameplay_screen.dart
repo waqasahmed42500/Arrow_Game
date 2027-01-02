@@ -60,10 +60,7 @@ class GameplayScreen extends StatefulWidget {
 
 class _GameplayScreenState extends State<GameplayScreen>
     with TickerProviderStateMixin {
-  late final _shake = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 300),
-  );
+  late final AnimationController _shake;
 
   late int _number = widget.startLevel;
 
@@ -95,6 +92,10 @@ class _GameplayScreenState extends State<GameplayScreen>
   @override
   void initState() {
     super.initState();
+    _shake = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  );
     _load();
   }
 

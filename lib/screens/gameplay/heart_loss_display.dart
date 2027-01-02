@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'package:flutter/material.dart';
 
@@ -20,10 +19,16 @@ class HeartLossDisplay extends StatefulWidget {
 
 class _HeartLossDisplayState extends State<HeartLossDisplay>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 650),
   );
+  }
 
   Timer? _messageTimer;
   int? _lostIndex;
