@@ -70,8 +70,8 @@ class ParkingPainter extends CustomPainter {
   // Keep the passenger platform as it is. Only the lower parking deck uses
   // this subtle forward perspective: the far edge stays narrow and the near
   // edge becomes slightly wider.
-  static const double _perspectiveDepth = .075;
-  static const double _parkingAngle = -.010;
+  static const double _perspectiveDepth = .045;
+  static const double _parkingAngle = 0.0;
   static const double _parkingScaleY = .96;
 
   static double _perspectiveVerticalScale(
@@ -101,7 +101,7 @@ class ParkingPainter extends CustomPainter {
     );
 
     final pivotY = ringH * .52;
-    final dx = projected.dx - w / 2;
+    final dx = (projected.dx - w / 2) * .95;
     final dy = projected.dy - pivotY;
     final c = cos(_parkingAngle);
     final s = sin(_parkingAngle);
@@ -132,7 +132,7 @@ class ParkingPainter extends CustomPainter {
     // edge, then apply a projective transform only below the passenger deck.
     canvas.translate(w / 2, pivotY);
     canvas.rotate(_parkingAngle);
-    canvas.scale(1, _parkingScaleY);
+    canvas.scale(.95, _parkingScaleY);
     canvas.translate(-w / 2, -pivotY);
 
     canvas.translate(w / 2, ringH);
@@ -657,7 +657,7 @@ class ParkingPainter extends CustomPainter {
       w,
       ringRect.bottom - 1,
       laneTop + laneH * .94,
-      roadW,
+      roadW * 1.055,
     );
 
     // Side parking structures.
@@ -701,17 +701,6 @@ class ParkingPainter extends CustomPainter {
           ..color = Colors.white.withValues(alpha: .8),
       );
 
-      for (var i = 0; i < 9; i++) {
-        canvas.drawRect(
-          Rect.fromLTWH(
-            area.left + 6 + i * (area.width - 12) / 9,
-            area.top,
-            (area.width - 12) / 9,
-            laneH * .07,
-          ),
-          Paint()..color = i.isEven ? const Color(0xFFE53935) : Colors.white,
-        );
-      }
     }
 
     // Individual parking bays.
@@ -790,6 +779,31 @@ class ParkingPainter extends CustomPainter {
         length: length,
         widen: parkedWiden(length),
       );
+    }
+
+    // Front kerb: slim, and rounded only at the outer top corner.
+    for (final left in const [true, false]) {
+      final kerb = Rect.fromLTWH(
+        (left ? lane.left : lane.right - sideW) + w * .006,
+        lane.top - laneH * .012,
+        sideW - w * .012,
+        laneH * .058,
+      );
+      final corner = Radius.circular(laneH * .058);
+      canvas.save();
+      canvas.clipRRect(RRect.fromRectAndCorners(
+        kerb,
+        topLeft: left ? corner : Radius.zero,
+        topRight: left ? Radius.zero : corner,
+      ));
+      for (var i = 0; i < 9; i++) {
+        canvas.drawRect(
+          Rect.fromLTWH(kerb.left + i * kerb.width / 9, kerb.top,
+              kerb.width / 9 + .5, kerb.height),
+          Paint()..color = i.isEven ? const Color(0xFFE53935) : Colors.white,
+        );
+      }
+      canvas.restore();
     }
 
     if (s == null) {

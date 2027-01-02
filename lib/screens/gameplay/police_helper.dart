@@ -143,7 +143,7 @@ class _PoliceHelperState extends State<PoliceHelper>
     }
     _leave?.cancel();
     setState(() => _working = true);
-    AudioService.instance.speak('help_done');
+    // "All done" is spoken by the escort, after the last bus has left.
     // He sets off from where he stands.
     final box = context.findRenderObject()! as RenderBox;
     final from =
@@ -164,86 +164,87 @@ class _PoliceHelperState extends State<PoliceHelper>
     return Opacity(
       opacity: _working ? 0 : 1,
       child: IgnorePointer(
-      ignoring: !_shown,
-      child: AnimatedSlide(
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeOutBack,
-        offset: Offset(_shown ? 0 : 1.2, 0),
-        child: Semantics(
-          button: true,
-          label: 'Traffic police: need any help?',
-          child: GestureDetector(
-            onTap: _ask,
-            child: SizedBox(
-              width: 112,
-              child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!_working)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: GestureDetector(
-                      onTap: () => _show(false),
-                      child: Semantics(
-                        button: true,
-                        label: 'Close',
-                        child: const Padding(
-                          padding: EdgeInsets.all(6),
-                          child: CircleAvatar(
-                            radius: 12,
-                            backgroundColor: Colors.black54,
-                            child: Icon(Icons.close,
-                                size: 16, color: Colors.white),
+        ignoring: !_shown,
+        child: AnimatedSlide(
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeOutBack,
+          offset: Offset(_shown ? 0 : 1.2, 0),
+          child: Semantics(
+            button: true,
+            label: 'Traffic police: need any help?',
+            child: GestureDetector(
+              onTap: _ask,
+              child: SizedBox(
+                width: 112,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!_working)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: GestureDetector(
+                          onTap: () => _show(false),
+                          child: Semantics(
+                            button: true,
+                            label: 'Close',
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: CircleAvatar(
+                                radius: 12,
+                                backgroundColor: Colors.black54,
+                                child: Icon(Icons.close,
+                                    size: 16, color: Colors.white),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.blue, width: 2.5),
-                  ),
-                  child: Text(
-                    _working ? 'Leave it to me!' : 'Need any help?',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: Color(0xFF26305C), fontWeight: FontWeight.w900),
-                  ),
-                ),
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    AnimatedBuilder(
-                  animation: _wave,
-                  builder: (_, child) => Transform.rotate(
-                    angle: sin((_wave.value - .5) * pi) * .05,
-                    alignment: Alignment.bottomCenter,
-                    child: child,
-                  ),
-                  child: _officer(),
-                ),
-                    // Until he has been used once, a hand shows where to tap.
-                    if (!_working &&
-                        !context.watch<ProgressService>().policeTried)
-                      Positioned(
-                        left: 34,
-                        bottom: 22,
-                        child: IgnorePointer(child: _tapHand()),
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: AppColors.blue, width: 2.5),
                       ),
+                      child: Text(
+                        _working ? 'Leave it to me!' : 'Need any help?',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            color: Color(0xFF26305C),
+                            fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        AnimatedBuilder(
+                          animation: _wave,
+                          builder: (_, child) => Transform.rotate(
+                            angle: sin((_wave.value - .5) * pi) * .05,
+                            alignment: Alignment.bottomCenter,
+                            child: child,
+                          ),
+                          child: _officer(),
+                        ),
+                        // Until he has been used once, a hand shows where to tap.
+                        if (!_working &&
+                            !context.watch<ProgressService>().policeTried)
+                          Positioned(
+                            left: 34,
+                            bottom: 22,
+                            child: IgnorePointer(child: _tapHand()),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
-              ],
               ),
             ),
           ),
         ),
       ),
-    ),
     );
   }
 
